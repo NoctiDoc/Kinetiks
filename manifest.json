@@ -1,7 +1,7 @@
 {
   "name": "Kinetiks — Entraînement, Coach IA & Crew",
   "short_name": "Kinetiks",
-  "description": "Application de musculation intelligente, suivi de progression, anatomie musculaire et réseau social d'entraînement.",
+  "description": "Application de musculation intelligente, anatomie HD, suivi de progression et réseau social d'entraînement.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

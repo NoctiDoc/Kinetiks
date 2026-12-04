@@ -19,7 +19,7 @@ export function renderCrew(activeSubTab = "feed") {
         <div class="section-kicker">Mode Solo actif</div>
         <h2 style="margin:0 0 8px;font-size:1.25rem">Rejoins ou crée un Crew quand tu veux</h2>
         <p style="margin:0 0 18px;color:var(--text-1);line-height:1.5">
-          Ton entraînement, ton Coach IA Gemini et GymFit API v2 fonctionnent déjà en autonomie totale.
+          Ton entraînement, ton Coach IA Gemini, l'Atlas anatomique et GymFit API v2 fonctionnent déjà en autonomie totale.
           Pour activer le fil d'activité, le planning partagé et le chat en temps réel avec tes potes, entre un code de salon partagé.
         </p>
         <form data-submit-action="join-crew" class="grid-2" style="align-items:end">
@@ -96,7 +96,7 @@ export function renderCrew(activeSubTab = "feed") {
           <div style="display:flex;gap:4px;flex-wrap:wrap">
             ${TIME_SLOTS.map(
               (slot) => `
-              <button class="chip-btn ${current === slot ? "is-active" : ""}" style="${
+              <button class="chip-btn" style="${
                 current === slot ? "background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent-strong)" : ""
               }" data-action="toggle-schedule" data-day="${day}" data-slot="${slot}" type="button">${slot}</button>`
             ).join("")}

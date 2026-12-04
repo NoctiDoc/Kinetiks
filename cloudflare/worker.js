@@ -34,8 +34,6 @@ export default {
       );
     }
 
-    // Mode libre par défaut sur l'origine autorisée (aucun Crew Code requis au lancement).
-    // Si tu souhaites un jour réactiver un verrou global, ajoute REQUIRE_CREW_AUTH="true" dans Cloudflare.
     const requireCrewAuth = String(env.REQUIRE_CREW_AUTH || "").toLowerCase() === "true";
     if (requireCrewAuth) {
       const expectedCrew = (env.CREW_CODE || "").trim();
@@ -73,8 +71,8 @@ export default {
       if (report.gymfit.configured) {
         const gfKey = env.GYMFIT_API_KEY.trim();
         const testUrls = [
+          "https://api.gymfit-api.com/v2/exercises/search?query=squat",
           "https://api.gymfit-api.com/v2/exercises?limit=1",
-          "https://api.gymfit-api.com/v2/exercises/search?q=squat",
         ];
         for (const testUrl of testUrls) {
           try {
@@ -100,7 +98,7 @@ export default {
       return jsonResp(report, 200);
     }
 
-    // 2. GYMFIT API V2 : GET /gymfit/* (cache Cloudflare 14 jours)
+    // 2. GYMFIT API V2 : GET /gymfit/* (normalisation auto q -> query + cache 14 jours)
     if (path.startsWith("/gymfit/") && request.method === "GET") {
       const gymfitKey = (env.GYMFIT_API_KEY || "").trim();
       if (!gymfitKey) {
@@ -108,47 +106,69 @@ export default {
       }
 
       const subPath = path.replace(/^\/gymfit/, "");
-      if (subPath.includes("..")) {
-        return jsonResp({ error: "Chemin invalide" }, 400);
+      if (subPath.includes("..")) return jsonResp({ error: "Chemin invalide" }, 400);
+
+      const params = new URLSearchParams(url.search);
+      if (subPath === "/exercises/search" && params.has("q") && !params.has("query")) {
+        params.set("query", params.get("q"));
+        params.delete("q");
       }
 
-      const targetUrl = `https://api.gymfit-api.com/v2${subPath}${url.search}`;
-      return proxyWithCache(targetUrl, {
-        headers: {
-          "X-API-Key": gymfitKey,
-          Accept: "application/json, image/svg+xml, text/plain",
-        },
-        ttlSeconds: 1209600, // 14 jours
+      const buildTarget = (p) => {
+        const qs = p.toString();
+        return `https://api.gymfit-api.com/v2${subPath}${qs ? `?${qs}` : ""}`;
+      };
+
+      const gfHeaders = {
+        "X-API-Key": gymfitKey,
+        Accept: "application/json, image/svg+xml, text/plain",
+      };
+
+      let resp = await proxyWithCache(buildTarget(params), {
+        headers: gfHeaders,
+        ttlSeconds: 1209600,
         corsHeaders,
         ctx,
       });
+
+      if (resp.status === 400 && (params.has("limit") || params.has("view"))) {
+        const fallbackParams = new URLSearchParams(params);
+        if (subPath === "/exercises/search") fallbackParams.delete("limit");
+        if (subPath.endsWith("/heatmap")) fallbackParams.delete("view");
+        resp = await proxyWithCache(buildTarget(fallbackParams), {
+          headers: gfHeaders,
+          ttlSeconds: 1209600,
+          corsHeaders,
+          ctx,
+        });
+      }
+
+      return resp;
     }
 
-    // 3. ANATOME (Open Source, 0 clé) : GET /anatomy/* (cache Cloudflare 30 jours)
+    // 3. ANATOME (Open Source, 0 clé) : GET /anatomy/* (cache 30 jours)
     if (path.startsWith("/anatomy/") && request.method === "GET") {
       const subPath = path.replace(/^\/anatomy/, "");
-      if (subPath.includes("..")) {
-        return jsonResp({ error: "Chemin invalide" }, 400);
-      }
+      if (subPath.includes("..")) return jsonResp({ error: "Chemin invalide" }, 400);
+
       const targetUrl = `https://api.anatome.dev${subPath}${url.search}`;
       return proxyWithCache(targetUrl, {
         headers: {
           Accept: "image/svg+xml, application/json, text/plain",
-          "User-Agent": "Kinetiks-PWA/1.0",
+          "User-Agent": "Kinetiks-PWA/2.0",
         },
-        ttlSeconds: 2592000, // 30 jours
+        ttlSeconds: 2592000,
         corsHeaders: { ...corsHeaders, "X-Anatomy-Source": "anatome" },
         ctx,
       });
     }
 
-    // 4. GEMINI IA (Coach + Body Scan Vision) : POST / ou POST /gemini
+    // 4. GEMINI IA : POST / ou POST /gemini
     if ((path === "/" || path === "/gemini") && request.method === "POST") {
       const geminiKey = (env.GEMINI_API_KEY || "").trim();
       if (!geminiKey) {
         return jsonResp({ error: "Secret GEMINI_API_KEY manquant dans Cloudflare" }, 500);
       }
-
       try {
         const rawBody = await request.text();
         if (rawBody.length > 8_500_000) {
@@ -192,7 +212,6 @@ async function proxyWithCache(targetUrl, { headers, ttlSeconds, corsHeaders, ctx
     const upstream = await fetch(targetUrl, { method: "GET", headers });
     const contentType = upstream.headers.get("Content-Type") || "application/json";
     const bodyText = await upstream.text();
-
     const outHeaders = {
       ...corsHeaders,
       "Content-Type": contentType,
@@ -223,11 +242,7 @@ async function proxyWithCache(targetUrl, { headers, ttlSeconds, corsHeaders, ctx
 }
 
 async function callGeminiWithFallback(apiKey, requestedModel, payload) {
-  const baseChain = [
-    "gemini-flash-lite-latest",
-    "gemini-flash-latest",
-    "gemini-2.5-flash",
-  ];
+  const baseChain = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash"];
   const models = baseChain.includes(requestedModel)
     ? [requestedModel, ...baseChain.filter((m) => m !== requestedModel)]
     : baseChain;
@@ -246,10 +261,7 @@ async function callGeminiWithFallback(apiKey, requestedModel, payload) {
       try {
         const resp = await fetch(endpoint, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey,
-          },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
         });
         const rawText = await resp.text();
@@ -260,7 +272,6 @@ async function callGeminiWithFallback(apiKey, requestedModel, payload) {
           rawText,
           errorText: rawText.slice(0, 300),
         };
-
         if (resp.ok) return lastResult;
         if (resp.status === 400 || resp.status === 401 || resp.status === 403) return lastResult;
         if (resp.status === 503 && attempt === 0) {

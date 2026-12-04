@@ -1,17 +1,7 @@
-const STORAGE_KEY = "kinetiks_v2_state";
+import { MUSCLE_LABELS, findLocalExercise } from "./exercises-db.js";
+export { MUSCLE_LABELS };
 
-export const MUSCLE_LABELS = {
-  chest: "Pectoraux",
-  back: "Dos & Dorsaux",
-  shoulders: "Épaules",
-  biceps: "Biceps",
-  triceps: "Triceps",
-  quads: "Quadriceps",
-  hamstrings: "Ischios",
-  glutes: "Fessiers",
-  calves: "Mollets",
-  abs: "Abdominaux",
-};
+const STORAGE_KEY = "kinetiks_v2_state";
 
 export const DEFAULT_PROGRAMS = [
   {
@@ -23,10 +13,12 @@ export const DEFAULT_PROGRAMS = [
         id: "incline-db-press",
         name: "Développé incliné haltères",
         gymfitQuery: "incline dumbbell press",
+        freeDbId: "Incline_Dumbbell_Press",
+        equipment: "dumbbell",
         primary: ["chest"],
         secondary: ["shoulders", "triceps"],
         restSec: 120,
-        cue: "Omoplates serrées dans le banc, coudes à 45°, contrôle de 2s en descente.",
+        cue: "Banc à 30°, omoplates serrées dans le banc, coudes à 45°, contrôle de 2s en descente.",
         sets: [
           { weight: 28, reps: 10, done: false },
           { weight: 28, reps: 10, done: false },
@@ -37,7 +29,9 @@ export const DEFAULT_PROGRAMS = [
       {
         id: "chest-press-machine",
         name: "Chest Press convergente",
-        gymfitQuery: "chest press machine",
+        gymfitQuery: "machine chest press",
+        freeDbId: "Machine_Bench_Press",
+        equipment: "machine",
         primary: ["chest"],
         secondary: ["triceps"],
         restSec: 90,
@@ -52,8 +46,10 @@ export const DEFAULT_PROGRAMS = [
         id: "lateral-raise-cable",
         name: "Élévations latérales poulie",
         gymfitQuery: "cable lateral raise",
+        freeDbId: "Cable_Seated_Lateral_Raise",
+        equipment: "cable",
         primary: ["shoulders"],
-        secondary: [],
+        secondary: ["traps"],
         restSec: 75,
         cue: "Pousse par les coudes vers les murs latéraux sans hausser les trapèzes.",
         sets: [
@@ -67,6 +63,8 @@ export const DEFAULT_PROGRAMS = [
         id: "triceps-rope",
         name: "Extension triceps corde",
         gymfitQuery: "triceps rope pushdown",
+        freeDbId: "Triceps_Pushdown_-_Rope_Attachment",
+        equipment: "cable",
         primary: ["triceps"],
         secondary: [],
         restSec: 75,
@@ -88,8 +86,10 @@ export const DEFAULT_PROGRAMS = [
         id: "lat-pulldown",
         name: "Tirage vertical poitrine",
         gymfitQuery: "lat pulldown",
+        freeDbId: "Wide-Grip_Lat_Pulldown",
+        equipment: "cable",
         primary: ["back"],
-        secondary: ["biceps"],
+        secondary: ["biceps", "forearms"],
         restSec: 105,
         cue: "Abaisse d'abord les épaules puis tire les coudes vers les hanches.",
         sets: [
@@ -103,7 +103,9 @@ export const DEFAULT_PROGRAMS = [
         id: "seated-row",
         name: "Rowing assis prise neutre",
         gymfitQuery: "seated cable row",
-        primary: ["back"],
+        freeDbId: "Seated_Cable_Rows",
+        equipment: "cable",
+        primary: ["back", "traps"],
         secondary: ["biceps", "shoulders"],
         restSec: 90,
         cue: "Buste fixe, tire vers le nombril en marquant 1s de contraction dorsale.",
@@ -117,8 +119,10 @@ export const DEFAULT_PROGRAMS = [
         id: "incline-curl",
         name: "Curl incliné haltères",
         gymfitQuery: "incline dumbbell curl",
+        freeDbId: "Alternate_Incline_Dumbbell_Curl",
+        equipment: "dumbbell",
         primary: ["biceps"],
-        secondary: [],
+        secondary: ["forearms"],
         restSec: 75,
         cue: "Bras légèrement en arrière du buste, supination franche sans balancer les coudes.",
         sets: [
@@ -138,6 +142,8 @@ export const DEFAULT_PROGRAMS = [
         id: "hack-squat",
         name: "Hack Squat machine",
         gymfitQuery: "hack squat",
+        freeDbId: "Hack_Squat",
+        equipment: "machine",
         primary: ["quads", "glutes"],
         secondary: ["hamstrings"],
         restSec: 150,
@@ -152,10 +158,12 @@ export const DEFAULT_PROGRAMS = [
         id: "rdl-db",
         name: "Soulevé de terre jambes tendues",
         gymfitQuery: "romanian deadlift",
+        freeDbId: "Romanian_Deadlift",
+        equipment: "barbell",
         primary: ["hamstrings", "glutes"],
         secondary: ["back"],
         restSec: 120,
-        cue: "Pousse les hanches vers l'arrière, barre/haltères collés aux cuisses, dos neutre.",
+        cue: "Pousse les hanches vers l'arrière, charge collée aux cuisses, dos neutre.",
         sets: [
           { weight: 70, reps: 10, done: false },
           { weight: 70, reps: 10, done: false },
@@ -166,6 +174,8 @@ export const DEFAULT_PROGRAMS = [
         id: "standing-calf",
         name: "Mollets debout",
         gymfitQuery: "standing calf raise",
+        freeDbId: "Standing_Calf_Raises",
+        equipment: "machine",
         primary: ["calves"],
         secondary: [],
         restSec: 60,
@@ -193,17 +203,17 @@ function createDefaultState() {
       weeklyTarget: 4,
     },
     crew: {
-      code: "", // Vide par défaut = Mode Solo (API actives sans Crew)
+      code: "",
       inGym: false,
-      schedule: {}, // { Lun: "Soir", Mer: "Soir" }
+      schedule: {},
     },
     settings: {
-      workerUrl: "", // Vide = utilise WORKER_URL par défaut dans config.js
+      workerUrl: "",
     },
     activeProgramId: "push-a",
     programs: structuredClone(DEFAULT_PROGRAMS),
-    history: [], // [{ id, date, programId, programName, durationMin, volumeKg, setsCount, muscles, exercises }]
-    lastPerfs: {}, // { exerciseId: { weight, reps, date } }
+    history: [],
+    lastPerfs: {},
     coachMessages: [],
     scans: [],
   };
@@ -212,19 +222,39 @@ function createDefaultState() {
 let state = loadState();
 const listeners = new Set();
 
+function hydrateExercises(programs) {
+  return programs.map((p) => ({
+    ...p,
+    exercises: (p.exercises || []).map((ex) => {
+      const ref = findLocalExercise(ex.id) || findLocalExercise(ex.name);
+      return {
+        ...ex,
+        freeDbId: ex.freeDbId || ref?.freeDbId || "",
+        equipment: ex.equipment || ref?.equipment || "",
+        trajectory: ex.trajectory || ref?.trajectory || "",
+        mistakes: ex.mistakes || ref?.mistakes || [],
+      };
+    }),
+  }));
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
     const base = createDefaultState();
+    const programs =
+      Array.isArray(parsed.programs) && parsed.programs.length
+        ? hydrateExercises(parsed.programs)
+        : base.programs;
     return {
       ...base,
       ...parsed,
       profile: { ...base.profile, ...(parsed.profile || {}) },
       crew: { ...base.crew, ...(parsed.crew || {}) },
       settings: { ...base.settings, ...(parsed.settings || {}) },
-      programs: Array.isArray(parsed.programs) && parsed.programs.length ? parsed.programs : base.programs,
+      programs,
     };
   } catch {
     return createDefaultState();
@@ -270,7 +300,6 @@ export function computeMetrics(profile = state.profile) {
   };
 }
 
-// Calcule la charge musculaire sur les 7 derniers jours (0 = frais, 100 = très sollicité)
 export function computeMuscleLoad7d() {
   const now = Date.now();
   const weekMs = 7 * 24 * 60 * 60 * 1000;
@@ -279,17 +308,15 @@ export function computeMuscleLoad7d() {
   for (const session of state.history) {
     const ageMs = now - new Date(session.date).getTime();
     if (ageMs < 0 || ageMs > weekMs) continue;
-    // Décroissance linéaire de la fatigue sur 7 jours
     const recency = Math.max(0.2, 1 - ageMs / weekMs);
     for (const m of session.muscles?.primary || []) {
-      if (m in scores) scores[m] += 42 * recency;
+      if (m in scores) scores[m] += 44 * recency;
     }
     for (const m of session.muscles?.secondary || []) {
       if (m in scores) scores[m] += 20 * recency;
     }
   }
 
-  // Si aucune séance enregistrée récemment, prévisualise la sollicitation de la séance du jour à 0 (tout frais)
   Object.keys(scores).forEach((k) => {
     scores[k] = Math.min(100, Math.round(scores[k]));
   });
@@ -298,7 +325,7 @@ export function computeMuscleLoad7d() {
 
 export function getWeeklySessionCount() {
   const now = new Date();
-  const day = (now.getDay() + 6) % 7; // Lundi = 0
+  const day = (now.getDay() + 6) % 7;
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day).getTime();
   return state.history.filter((s) => new Date(s.date).getTime() >= monday).length;
 }

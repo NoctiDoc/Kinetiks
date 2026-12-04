@@ -3,15 +3,28 @@ import {
   setState,
   subscribe,
   getActiveProgram,
+  computeMuscleLoad7d,
   exportStateJson,
   importStateJson,
 } from "./store.js";
 import {
+  MUSCLE_GROUPS,
+  MUSCLE_LABELS,
+  LOCAL_EXERCISES,
+  findLocalExercise,
+  getLocalAlternatives,
+} from "./exercises-db.js";
+import {
   testWorkerConnection,
   askGemini,
   searchGymFitExercises,
+  fetchGymFitExerciseDetails,
   fetchGymFitHeatmapSvg,
+  fetchGymFitAlternatives,
+  fetchAnatomeRecoverySvg,
 } from "./api.js";
+import { getFreeExercisePhotoUrls, fetchOpenExerciseGif, sanitizeSvg } from "./media.js";
+import { renderExerciseLocalHeatmap } from "./anatomy.js";
 import {
   connectCrew,
   disconnectCrew,
@@ -23,12 +36,33 @@ import {
 } from "./firebase.js";
 import { renderDashboard } from "./ui-dashboard.js";
 import { renderWorkout } from "./ui-workout.js";
+import { renderExplorer } from "./ui-explorer.js";
 import { renderCrew } from "./ui-crew.js";
 import { renderCoach } from "./ui-coach.js";
 import { renderProfile } from "./ui-profile.js";
 
 let currentView = "dashboard";
 let crewSubTab = "feed";
+let selectedMuscle = "";
+let anatomyMode = "atlas"; // "atlas" | "anatome"
+let cachedAnatomeSvg = "";
+
+// État Explorateur
+const explorerState = {
+  query: "",
+  muscle: "",
+  equipment: "",
+  items: null, // null = filtre local immédiat ; array = résultats GymFit v2
+  source: "Bibliothèque Fitness Park",
+  loading: false,
+  error: "",
+};
+
+// État Lecteur 3 modes dans la modale Fiche Exercice
+let activeGuide = null; // { exercise, tab, photos, photoIdx, photoPlaying, photoSpeedMs, gifData, heatmapHtml, heatmapSource, details }
+let photoTimer = null;
+
+// Chronomètre de repos
 let restSecondsLeft = 0;
 let restInterval = null;
 let deferredInstallPrompt = null;
@@ -46,12 +80,19 @@ function showToast(message, type = "ok") {
   setTimeout(() => el.remove(), 3400);
 }
 
+function stopPhotoLoop() {
+  clearInterval(photoTimer);
+  photoTimer = null;
+}
+
 function openModal(html) {
   modalContent.innerHTML = html;
   modalBackdrop.hidden = false;
 }
 
 function closeModal() {
+  stopPhotoLoop();
+  activeGuide = null;
   modalBackdrop.hidden = true;
   modalContent.innerHTML = "";
 }
@@ -68,12 +109,8 @@ function updateChromeStatus() {
       ? `<span class="status-dot is-live"></span><span class="status-text">Crew · ${escapeHtml(st.crew.code)}</span>`
       : `<span class="status-dot is-solo"></span><span class="status-text">Mode Solo · API actives</span>`;
   }
-  if (mobileChip) {
-    mobileChip.textContent = hasCrew ? st.crew.code : "Solo";
-  }
-  if (crewDot) {
-    crewDot.hidden = !hasCrew;
-  }
+  if (mobileChip) mobileChip.textContent = hasCrew ? st.crew.code : "Solo";
+  if (crewDot) crewDot.hidden = !hasCrew;
 }
 
 function renderCurrentView() {
@@ -81,11 +118,23 @@ function renderCurrentView() {
     btn.classList.toggle("is-active", btn.dataset.nav === currentView);
   });
 
-  if (currentView === "dashboard") viewRoot.innerHTML = renderDashboard();
-  else if (currentView === "workout") viewRoot.innerHTML = renderWorkout();
-  else if (currentView === "crew") viewRoot.innerHTML = renderCrew(crewSubTab);
-  else if (currentView === "coach") viewRoot.innerHTML = renderCoach();
-  else if (currentView === "profile") viewRoot.innerHTML = renderProfile();
+  if (currentView === "dashboard") {
+    viewRoot.innerHTML = renderDashboard({
+      selectedMuscle,
+      anatomyMode,
+      anatomeSvg: cachedAnatomeSvg,
+    });
+  } else if (currentView === "workout") {
+    viewRoot.innerHTML = renderWorkout();
+  } else if (currentView === "explorer") {
+    viewRoot.innerHTML = renderExplorer(explorerState);
+  } else if (currentView === "crew") {
+    viewRoot.innerHTML = renderCrew(crewSubTab);
+  } else if (currentView === "coach") {
+    viewRoot.innerHTML = renderCoach();
+  } else if (currentView === "profile") {
+    viewRoot.innerHTML = renderProfile();
+  }
 
   updateChromeStatus();
 
@@ -93,11 +142,12 @@ function renderCurrentView() {
   if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
 }
 
-// Chronomètre de repos
+// ============================================================================
+// CHRONOMÈTRE DE REPOS
+// ============================================================================
 function startRestTimer(seconds = 90) {
   restSecondsLeft = Math.max(15, Number(seconds) || 90);
-  const bar = document.getElementById("rest-bar");
-  bar.hidden = false;
+  document.getElementById("rest-bar").hidden = false;
   updateRestClock();
   clearInterval(restInterval);
   restInterval = setInterval(() => {
@@ -105,6 +155,7 @@ function startRestTimer(seconds = 90) {
     if (restSecondsLeft <= 0) {
       stopRestTimer();
       playBeep();
+      if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
       showToast("Repos terminé — prêt pour la série suivante !", "ok");
       return;
     }
@@ -142,14 +193,16 @@ function playBeep() {
   } catch {}
 }
 
-// Onboarding produit au 1er lancement
+// ============================================================================
+// ONBOARDING
+// ============================================================================
 function openOnboardingModal() {
   const st = getState();
   openModal(`
     <div class="section-kicker">Bienvenue sur Kinetiks</div>
     <h2 style="margin:0 0 6px">Configure ton espace en 20 secondes</h2>
     <p style="margin:0 0 18px;color:var(--text-2);font-size:0.9rem">
-      Le Coach IA Gemini, GymFit API v2 et le suivi de séance sont prêts dès le démarrage — avec ou sans Crew.
+      Le Coach IA Gemini, l'Atlas Anatomique HD et GymFit API v2 sont prêts dès le démarrage — avec ou sans Crew.
     </p>
     <form data-submit-action="complete-onboarding" style="display:flex;flex-direction:column;gap:14px">
       <div class="grid-2">
@@ -184,75 +237,329 @@ function openOnboardingModal() {
   `);
 }
 
-// Modale Guide Exercice + Heatmap GymFit v2
-async function openExerciseGuideModal(exIdx) {
+// ============================================================================
+// MODALE FICHE EXERCICE (LECTEUR 3 MODES : ANATOMIE HD · GIF · PHOTOS 1/2)
+// ============================================================================
+async function openExerciseGuide(exercise) {
+  if (!exercise) return;
+  const localRef = findLocalExercise(exercise.id) || findLocalExercise(exercise.name);
+  const merged = {
+    ...localRef,
+    ...exercise,
+    primary: exercise.primary?.length ? exercise.primary : localRef?.primary || ["chest"],
+    secondary: exercise.secondary?.length ? exercise.secondary : localRef?.secondary || [],
+    cue: exercise.cue || localRef?.cue || "",
+    trajectory: exercise.trajectory || localRef?.trajectory || "",
+    mistakes: exercise.mistakes?.length ? exercise.mistakes : localRef?.mistakes || [],
+  };
+
+  const photos = getFreeExercisePhotoUrls(merged);
+  activeGuide = {
+    exercise: merged,
+    tab: "anatomy", // "anatomy" | "gif" | "photos"
+    photos,
+    photoIdx: 0,
+    photoPlaying: true,
+    photoSpeedMs: 1100,
+    gifLoading: true,
+    gifData: null,
+    heatmapLoading: true,
+    heatmapSvg: "",
+    heatmapSource: "Atlas Kinetiks HD",
+    details: null,
+  };
+
+  renderGuideModal();
+
+  // Chargement asynchrone parallèle : GymFit v2 (heatmap + détails) + ExerciseDB GIF
+  const q = merged.gymfitQuery || merged.slug || merged.name;
+
+  (async () => {
+    try {
+      let slug = merged.slug || "";
+      if (!slug) {
+        const sr = await searchGymFitExercises(q, { limit: 1 });
+        const hit = sr.items?.[0];
+        if (hit) {
+          slug = hit.slug || hit.id;
+          if (activeGuide && activeGuide.exercise.name === merged.name) {
+            activeGuide.details = hit;
+          }
+        }
+      }
+      if (slug) {
+        const [hm, det] = await Promise.all([
+          fetchGymFitHeatmapSvg(slug),
+          fetchGymFitExerciseDetails(slug),
+        ]);
+        if (!activeGuide || activeGuide.exercise.name !== merged.name) return;
+        if (hm?.svg) {
+          activeGuide.heatmapSvg = sanitizeSvg(hm.svg);
+          activeGuide.heatmapSource = `GymFit v2 · ${hm.source}`;
+        }
+        if (det) activeGuide.details = det;
+      }
+    } catch {}
+    if (activeGuide && activeGuide.exercise.name === merged.name) {
+      activeGuide.heatmapLoading = false;
+      renderGuideModal();
+    }
+  })();
+
+  (async () => {
+    const gif = await fetchOpenExerciseGif(q);
+    if (!activeGuide || activeGuide.exercise.name !== merged.name) return;
+    activeGuide.gifLoading = false;
+    activeGuide.gifData = gif;
+    if (activeGuide.tab === "gif") renderGuideModal();
+  })();
+}
+
+function startPhotoLoopIfNeeded() {
+  stopPhotoLoop();
+  if (!activeGuide || activeGuide.tab !== "photos" || !activeGuide.photoPlaying || activeGuide.photos.length < 2) {
+    return;
+  }
+  photoTimer = setInterval(() => {
+    if (!activeGuide || activeGuide.tab !== "photos") {
+      stopPhotoLoop();
+      return;
+    }
+    activeGuide.photoIdx = (activeGuide.photoIdx + 1) % activeGuide.photos.length;
+    const img = document.getElementById("guide-photo-img");
+    const lbl = document.getElementById("guide-photo-phase");
+    if (img) img.src = activeGuide.photos[activeGuide.photoIdx];
+    if (lbl) lbl.textContent = activeGuide.photoIdx === 0 ? "Phase 1 · Position de départ" : "Phase 2 · Contraction";
+  }, activeGuide.photoSpeedMs);
+}
+
+function renderGuideModal() {
+  if (!activeGuide) return;
+  const g = activeGuide;
+  const ex = g.exercise;
+  const primLabels = (ex.primary || []).map((m) => `<span class="badge badge-accent">${escapeHtml(MUSCLE_LABELS[m] || m)}</span>`).join("");
+  const secLabels = (ex.secondary || []).map((m) => `<span class="badge">${escapeHtml(MUSCLE_LABELS[m] || m)}</span>`).join("");
+
+  let mediaBody = "";
+  if (g.tab === "anatomy") {
+    const visual = g.heatmapSvg
+      ? `<div class="gymfit-svg-box">${g.heatmapSvg}</div>`
+      : renderExerciseLocalHeatmap(ex.primary, ex.secondary);
+    mediaBody = `
+      ${visual}
+      <div class="media-controls">
+        <span>${g.heatmapLoading ? "Hydratation GymFit v2…" : escapeHtml(g.heatmapSource)}</span>
+        <span><i class="heat-dot" style="background:#EF4444"></i>Cible &nbsp;<i class="heat-dot" style="background:#F59E0B"></i>Secondaire</span>
+      </div>`;
+  } else if (g.tab === "gif") {
+    if (g.gifLoading) {
+      mediaBody = `<div style="color:var(--text-2);padding:48px 12px">Recherche du GIF animé (ExerciseDB Open Source)…</div>`;
+    } else if (g.gifData?.gifUrl) {
+      mediaBody = `
+        <img class="media-img" src="${escapeHtml(g.gifData.gifUrl)}" alt="${escapeHtml(ex.name)}" onerror="this.outerHTML='<div style=\\'color:var(--text-2);padding:24px\\'>GIF indisponible sur ce réseau — passe sur l\\'onglet Photos 1/2.</div>'" />
+        <div class="media-controls">
+          <span>${escapeHtml(g.gifData.title)}</span>
+          <span>${escapeHtml(g.gifData.source)}</span>
+        </div>`;
+    } else {
+      mediaBody = `
+        <div style="color:var(--text-2);text-align:center;padding:34px 14px">
+          Aucun GIF exact trouvé sur ExerciseDB pour cette variante.<br/>
+          ${g.photos.length ? `<button class="btn btn-primary btn-sm" style="margin-top:12px" data-action="guide-tab" data-tab="photos" type="button">Voir les photos Départ / Contraction</button>` : ""}
+        </div>`;
+    }
+  } else {
+    if (g.photos.length) {
+      const currentUrl = g.photos[g.photoIdx] || g.photos[0];
+      mediaBody = `
+        <img id="guide-photo-img" class="media-img" src="${escapeHtml(currentUrl)}" alt="${escapeHtml(ex.name)}" />
+        <div class="media-controls">
+          <span id="guide-photo-phase">${g.photoIdx === 0 ? "Phase 1 · Position de départ" : "Phase 2 · Contraction"}</span>
+          <div class="btn-row" style="gap:6px">
+            <button class="chip-btn" data-action="photo-toggle" type="button">${g.photoPlaying ? "⏸ Pause" : "▶ Lecture"}</button>
+            <button class="chip-btn" data-action="photo-speed" type="button">${g.photoSpeedMs === 1100 ? "1×" : "0.5×"}</button>
+          </div>
+        </div>`;
+    } else {
+      mediaBody = `<div style="color:var(--text-2);text-align:center;padding:34px 14px">Photos séquentielles non mappées pour cet exercice externe — utilise le GIF animé ou la Heatmap GymFit v2.</div>`;
+    }
+  }
+
+  const instructions = g.details?.instructions?.length ? g.details.instructions : [];
+  const tips = g.details?.tips?.length ? g.details.tips : [];
+  const mistakes = (ex.mistakes?.length ? ex.mistakes : g.details?.mistakes) || [];
+
+  openModal(`
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px">
+      <div>
+        <div class="section-kicker" style="margin-bottom:4px">Guide Biomécanique &amp; Médias</div>
+        <h2 style="margin:0;font-size:1.25rem">${escapeHtml(ex.name)}</h2>
+        <div class="btn-row" style="margin-top:6px;gap:5px">${primLabels}${secLabels}</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" data-action="close-modal" type="button">✕</button>
+    </div>
+
+    <div class="media-tabs">
+      <button class="media-tab ${g.tab === "anatomy" ? "is-active" : ""}" data-action="guide-tab" data-tab="anatomy" type="button">Anatomie HD</button>
+      <button class="media-tab ${g.tab === "gif" ? "is-active" : ""}" data-action="guide-tab" data-tab="gif" type="button">GIF Animé</button>
+      <button class="media-tab ${g.tab === "photos" ? "is-active" : ""}" data-action="guide-tab" data-tab="photos" type="button">Photos 1/2</button>
+    </div>
+
+    <div class="media-viewport">${mediaBody}</div>
+
+    ${
+      ex.cue || ex.trajectory
+        ? `
+      <div class="guide-section">
+        <h4>⚡ Astuce Pro &amp; Trajectoire articulaire</h4>
+        ${ex.cue ? `<p style="margin:0 0 6px;font-size:0.88rem;color:var(--text-0)">${escapeHtml(ex.cue)}</p>` : ""}
+        ${ex.trajectory ? `<p style="margin:0;font-size:0.84rem;color:var(--text-2)"><strong>Trajectoire :</strong> ${escapeHtml(ex.trajectory)}</p>` : ""}
+      </div>`
+        : ""
+    }
+
+    ${
+      mistakes.length
+        ? `
+      <div class="guide-section">
+        <h4>⚠ Erreurs fréquentes à éviter</h4>
+        <ul class="guide-list">${mistakes.slice(0, 4).map((m) => `<li>${escapeHtml(m)}</li>`).join("")}</ul>
+      </div>`
+        : ""
+    }
+
+    ${
+      instructions.length || tips.length
+        ? `
+      <div class="guide-section">
+        <h4>📋 Consignes GymFit API v2</h4>
+        <ul class="guide-list">${[...instructions.slice(0, 4), ...tips.slice(0, 2)].map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+      </div>`
+        : ""
+    }
+  `);
+
+  startPhotoLoopIfNeeded();
+}
+
+// ============================================================================
+// MODALE « MACHINE OCCUPÉE ? » (SWAP INSTANTANÉ VIA GYMFIT V2 + LOCAL)
+// ============================================================================
+let swapContext = null; // { exIdx, candidates }
+
+async function openSwapModal(exIdx) {
   const prog = getActiveProgram();
   const ex = prog.exercises[exIdx];
   if (!ex) return;
 
-  openModal(`
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
-      <div>
-        <div class="section-kicker" style="margin-bottom:4px">Fiche Biomécanique</div>
-        <h2 style="margin:0;font-size:1.25rem">${escapeHtml(ex.name)}</h2>
-      </div>
-      <button class="btn btn-ghost btn-sm" data-action="close-modal" type="button">✕</button>
-    </div>
-    ${ex.cue ? `<div style="background:var(--bg-2);padding:12px;border-radius:12px;border-left:3px solid var(--accent);margin-bottom:14px;font-size:0.9rem">${escapeHtml(ex.cue)}</div>` : ""}
-    <div id="exo-guide-gymfit" style="padding:18px;border-radius:14px;background:var(--bg-0);border:1px solid var(--border);text-align:center;color:var(--text-2)">
-      Chargement de la heatmap GymFit API v2…
-    </div>
-  `);
+  const localAlts = getLocalAlternatives(ex);
+  swapContext = { exIdx, candidates: localAlts };
 
+  renderSwapModal(ex, localAlts, true);
+
+  // Hydrate aussi depuis GymFit API v2 en arrière-plan
   try {
-    const res = await searchGymFitExercises(ex.gymfitQuery || ex.name, 1);
-    const first = res.items?.[0];
-    const slugOrId = first?.slug || first?.id;
-    const host = document.getElementById("exo-guide-gymfit");
-    if (!host) return;
+    const primaryKey = ex.primary?.[0] || "chest";
+    const mg = MUSCLE_GROUPS.find((m) => m.id === primaryKey);
+    const gf = await fetchGymFitAlternatives(ex.slug || "", mg?.gymfit || primaryKey);
+    if (!swapContext || swapContext.exIdx !== exIdx) return;
 
-    if (!slugOrId) {
-      host.textContent = "Aucune fiche GymFit exacte trouvée pour cet exercice.";
-      return;
-    }
+    const existingNames = new Set(localAlts.map((x) => x.name.toLowerCase()));
+    const remoteUnique = (gf.items || [])
+      .filter((it) => it.name.toLowerCase() !== ex.name.toLowerCase() && !existingNames.has(it.name.toLowerCase()))
+      .slice(0, 5);
 
-    const hm = await fetchGymFitHeatmapSvg(slugOrId);
-    if (hm?.svg) {
-      host.innerHTML = `
-        <div style="max-width:300px;margin:0 auto">${hm.svg}</div>
-        <div style="margin-top:10px;font-size:0.76rem;color:var(--text-2)">
-          ${escapeHtml(first.name || ex.name)} · Source : ${escapeHtml(hm.source)}
-        </div>`;
-    } else {
-      host.innerHTML = `<div style="color:var(--text-1)"><strong>${escapeHtml(first.name || ex.name)}</strong><br><span style="font-size:0.82rem;color:var(--text-2)">Heatmap SVG non fournie pour cette variante (catalogue complet en Phase 2).</span></div>`;
+    swapContext.candidates = [...localAlts, ...remoteUnique];
+    renderSwapModal(ex, swapContext.candidates, false, gf.source);
+  } catch {
+    if (swapContext && swapContext.exIdx === exIdx) {
+      renderSwapModal(ex, swapContext.candidates, false, "Alternatives biomécaniques locales");
     }
-  } catch (err) {
-    const host = document.getElementById("exo-guide-gymfit");
-    if (host) host.textContent = `GymFit indisponible hors-ligne (${err.message}).`;
   }
 }
 
-// Modale Recherche GymFit v2 (5 800 exercices)
-function openGymFitSearchModal() {
+function renderSwapModal(ex, candidates, loading, sourceLabel = "") {
+  const rows = candidates.length
+    ? candidates
+        .map(
+          (alt, idx) => `
+        <div class="feed-item" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <strong>${escapeHtml(alt.name)}</strong>
+            <div style="font-size:0.78rem;color:var(--text-2);margin-top:2px">
+              ${(alt.primary || []).map((m) => MUSCLE_LABELS[m] || m).join(" · ")}
+              ${alt.equipment ? ` · ${escapeHtml(alt.equipment)}` : ""}
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" data-action="confirm-swap" data-cand="${idx}" type="button">Remplacer</button>
+        </div>`
+        )
+        .join("")
+    : `<div style="color:var(--text-2)">Aucune alternative trouvée.</div>`;
+
   openModal(`
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px">
       <div>
-        <div class="section-kicker" style="margin-bottom:4px">Catalogue GymFit API v2</div>
-        <h2 style="margin:0;font-size:1.2rem">Ajouter un exercice</h2>
+        <div class="section-kicker" style="margin-bottom:4px">Machine occupée ?</div>
+        <h2 style="margin:0;font-size:1.2rem">Remplacer : ${escapeHtml(ex.name)}</h2>
+        <p style="margin:4px 0 0;font-size:0.84rem;color:var(--text-2)">
+          ${loading ? "Recherche d'alternatives compatibles sur GymFit v2…" : escapeHtml(sourceLabel || "Même groupe musculaire ciblé")}
+        </p>
       </div>
       <button class="btn btn-ghost btn-sm" data-action="close-modal" type="button">✕</button>
     </div>
-    <form data-submit-action="gymfit-search" style="display:flex;gap:8px;margin-bottom:14px">
-      <input name="q" class="input" placeholder="Ex: bench press, lat pulldown, squat…" required />
-      <button class="btn btn-primary" type="submit">Chercher</button>
-    </form>
-    <div id="gymfit-results" class="feed-list">
-      <div style="color:var(--text-2);font-size:0.86rem">Tape un exercice en anglais ou un mot-clé (ex: curl, row, press).</div>
-    </div>
+    <div class="feed-list">${rows}</div>
   `);
 }
 
-// Délégation globale d'événements (clics)
+// ============================================================================
+// EXPLORATEUR GYMFIT V2
+// ============================================================================
+async function runExplorerGymFitSearch() {
+  explorerState.loading = true;
+  explorerState.error = "";
+  renderCurrentView();
+
+  try {
+    const mg = MUSCLE_GROUPS.find((m) => m.id === explorerState.muscle);
+    const q = explorerState.query || mg?.gymfit || "press";
+    const res = await searchGymFitExercises(q, {
+      muscle: mg?.gymfit || "",
+      equipment: explorerState.equipment,
+      limit: 18,
+    });
+    explorerState.items = res.items;
+    explorerState.source = res.source;
+  } catch (err) {
+    explorerState.items = null;
+    explorerState.source = "Bibliothèque Fitness Park (repli)";
+    explorerState.error = "";
+    showToast(`GymFit : ${err.message} — affichage du catalogue local`, "err");
+  } finally {
+    explorerState.loading = false;
+    renderCurrentView();
+  }
+}
+
+function getCurrentExplorerList() {
+  if (explorerState.items !== null) return explorerState.items;
+  return LOCAL_EXERCISES.filter((ex) => {
+    const matchQ =
+      !explorerState.query ||
+      ex.name.toLowerCase().includes(explorerState.query.toLowerCase()) ||
+      ex.gymfitQuery.toLowerCase().includes(explorerState.query.toLowerCase());
+    const matchM =
+      !explorerState.muscle ||
+      ex.primary.includes(explorerState.muscle) ||
+      (ex.secondary || []).includes(explorerState.muscle);
+    const matchE = !explorerState.equipment || ex.equipment === explorerState.equipment;
+    return matchQ && matchM && matchE;
+  });
+}
+
+// ============================================================================
+// DÉLÉGATION GLOBALE D'ÉVÉNEMENTS
+// ============================================================================
 document.addEventListener("click", async (e) => {
   const navBtn = e.target.closest("[data-nav]");
   if (navBtn) {
@@ -287,6 +594,44 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  // Dashboard : Atlas interactif & Vue Anatome
+  if (action === "select-muscle") {
+    const m = btn.dataset.muscle;
+    selectedMuscle = selectedMuscle === m ? "" : m;
+    renderCurrentView();
+    return;
+  }
+
+  if (action === "explore-muscle") {
+    explorerState.muscle = btn.dataset.muscle || "";
+    explorerState.query = "";
+    explorerState.items = null;
+    explorerState.source = "Bibliothèque Fitness Park";
+    currentView = "explorer";
+    renderCurrentView();
+    return;
+  }
+
+  if (action === "set-anatomy-mode") {
+    const mode = btn.dataset.mode;
+    anatomyMode = mode;
+    if (mode === "anatome" && !cachedAnatomeSvg) {
+      renderCurrentView();
+      const stage = document.getElementById("dashboard-anatomy-stage");
+      if (stage) stage.innerHTML = `<div style="color:var(--text-2);font-size:0.86rem">Chargement du rendu Anatome Open Source…</div>`;
+      const res = await fetchAnatomeRecoverySvg(computeMuscleLoad7d());
+      if (res?.svg) {
+        cachedAnatomeSvg = sanitizeSvg(res.svg);
+      } else {
+        anatomyMode = "atlas";
+        showToast("Anatome indisponible pour le moment — Atlas Sculpté HD affiché.", "ok");
+      }
+    }
+    renderCurrentView();
+    return;
+  }
+
+  // Séance : programmes, séries, guide, swap, suppression
   if (action === "select-program") {
     setState((s) => ({ ...s, activeProgramId: btn.dataset.programId }));
     return;
@@ -319,6 +664,79 @@ document.addEventListener("click", async (e) => {
       sets.push({ weight: last.weight, reps: last.reps, done: false });
       return { ...s, programs };
     });
+    return;
+  }
+
+  if (action === "remove-exo") {
+    const exIdx = Number(btn.dataset.ex);
+    setState((s) => {
+      const programs = structuredClone(s.programs);
+      const prog = programs.find((p) => p.id === s.activeProgramId) || programs[0];
+      if (prog.exercises.length <= 1) {
+        showToast("Garde au moins un exercice dans la séance.", "err");
+        return s;
+      }
+      prog.exercises.splice(exIdx, 1);
+      return { ...s, programs };
+    });
+    return;
+  }
+
+  if (action === "open-exo-guide") {
+    const prog = getActiveProgram();
+    openExerciseGuide(prog.exercises[Number(btn.dataset.ex)]);
+    return;
+  }
+
+  if (action === "guide-tab" && activeGuide) {
+    activeGuide.tab = btn.dataset.tab;
+    renderGuideModal();
+    return;
+  }
+
+  if (action === "photo-toggle" && activeGuide) {
+    activeGuide.photoPlaying = !activeGuide.photoPlaying;
+    renderGuideModal();
+    return;
+  }
+
+  if (action === "photo-speed" && activeGuide) {
+    activeGuide.photoSpeedMs = activeGuide.photoSpeedMs === 1100 ? 2000 : 1100;
+    renderGuideModal();
+    return;
+  }
+
+  if (action === "open-swap") {
+    openSwapModal(Number(btn.dataset.ex));
+    return;
+  }
+
+  if (action === "confirm-swap" && swapContext) {
+    const cand = swapContext.candidates[Number(btn.dataset.cand)];
+    if (!cand) return;
+    const exIdx = swapContext.exIdx;
+    setState((s) => {
+      const programs = structuredClone(s.programs);
+      const prog = programs.find((p) => p.id === s.activeProgramId) || programs[0];
+      const old = prog.exercises[exIdx];
+      prog.exercises[exIdx] = {
+        ...old,
+        id: cand.id || "swap_" + Date.now(),
+        slug: cand.slug || "",
+        name: cand.name,
+        gymfitQuery: cand.gymfitQuery || cand.name,
+        freeDbId: cand.freeDbId || "",
+        equipment: cand.equipment || "",
+        primary: cand.primary?.length ? cand.primary : old.primary,
+        secondary: cand.secondary || [],
+        cue: cand.cue || `Alternative sélectionnée (${cand.equipment || "GymFit v2"}).`,
+        trajectory: cand.trajectory || "",
+        mistakes: cand.mistakes || [],
+      };
+      return { ...s, programs };
+    });
+    closeModal();
+    showToast(`Remplacé par : ${cand.name}`, "ok");
     return;
   }
 
@@ -367,14 +785,10 @@ document.addEventListener("click", async (e) => {
       const programs = structuredClone(s.programs);
       const p = programs.find((x) => x.id === s.activeProgramId);
       if (p) p.exercises.forEach((ex) => ex.sets.forEach((x) => (x.done = false)));
-      return {
-        ...s,
-        programs,
-        lastPerfs,
-        history: [session, ...s.history].slice(0, 60),
-      };
+      return { ...s, programs, lastPerfs, history: [session, ...s.history].slice(0, 60) };
     });
 
+    cachedAnatomeSvg = "";
     stopRestTimer();
     showToast(`Séance enregistrée · ${Math.round(volumeKg)} kg soulevés !`, "ok");
 
@@ -389,30 +803,49 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
-  if (action === "open-exo-guide") {
-    openExerciseGuideModal(Number(btn.dataset.ex));
+  // Explorateur : filtres, aperçu, ajout
+  if (action === "explorer-muscle") {
+    explorerState.muscle = btn.dataset.muscle;
+    explorerState.items = null;
+    explorerState.source = "Bibliothèque Fitness Park";
+    renderCurrentView();
     return;
   }
 
-  if (action === "open-gymfit-search") {
-    openGymFitSearchModal();
+  if (action === "explorer-equip") {
+    explorerState.equipment = btn.dataset.equip;
+    explorerState.items = null;
+    explorerState.source = "Bibliothèque Fitness Park";
+    renderCurrentView();
     return;
   }
 
-  if (action === "add-gymfit-exo") {
-    const name = btn.dataset.name;
-    const slug = btn.dataset.slug || name;
+  if (action === "explorer-preview") {
+    const list = getCurrentExplorerList();
+    openExerciseGuide(list[Number(btn.dataset.idx)]);
+    return;
+  }
+
+  if (action === "explorer-add") {
+    const list = getCurrentExplorerList();
+    const item = list[Number(btn.dataset.idx)];
+    if (!item) return;
     setState((s) => {
       const programs = structuredClone(s.programs);
       const prog = programs.find((p) => p.id === s.activeProgramId) || programs[0];
       prog.exercises.push({
-        id: "gf_" + Date.now(),
-        name,
-        gymfitQuery: slug,
-        primary: ["chest"],
-        secondary: [],
-        restSec: 90,
-        cue: "Exercice importé depuis GymFit API v2.",
+        id: item.id || "ex_" + Date.now(),
+        slug: item.slug || "",
+        name: item.name,
+        gymfitQuery: item.gymfitQuery || item.name,
+        freeDbId: item.freeDbId || "",
+        equipment: item.equipment || "",
+        primary: item.primary?.length ? item.primary : ["chest"],
+        secondary: item.secondary || [],
+        restSec: item.restSec || 90,
+        cue: item.cue || "Exercice ajouté depuis l'Explorateur Kinetiks.",
+        trajectory: item.trajectory || "",
+        mistakes: item.mistakes || [],
         sets: [
           { weight: 20, reps: 12, done: false },
           { weight: 20, reps: 12, done: false },
@@ -421,11 +854,11 @@ document.addEventListener("click", async (e) => {
       });
       return { ...s, programs };
     });
-    closeModal();
-    showToast(`${name} ajouté à la séance`, "ok");
+    showToast(`${item.name} ajouté à ta séance !`, "ok");
     return;
   }
 
+  // Chrono
   if (action === "rest-adjust") {
     restSecondsLeft = Math.max(5, restSecondsLeft + Number(btn.dataset.delta || 0));
     updateRestClock();
@@ -437,6 +870,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  // Crew
   if (action === "crew-subtab") {
     crewSubTab = btn.dataset.subtab;
     renderCurrentView();
@@ -469,6 +903,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  // Coach & Profil
   if (action === "coach-quick") {
     await handleCoachPrompt(btn.dataset.prompt);
     return;
@@ -521,7 +956,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// Saisie en direct des poids/reps sans perdre le focus
+// Saisie en direct des poids/reps
 document.addEventListener("input", (e) => {
   const el = e.target.closest("[data-input-action='set-field']");
   if (!el) return;
@@ -539,7 +974,6 @@ document.addEventListener("input", (e) => {
   );
 });
 
-// Événements change (imports fichiers & réglages avancés)
 document.addEventListener("change", async (e) => {
   const el = e.target.closest("[data-change-action]");
   if (!el) return;
@@ -589,7 +1023,6 @@ document.addEventListener("change", async (e) => {
   }
 });
 
-// Soumission de formulaires
 document.addEventListener("submit", async (e) => {
   const form = e.target.closest("[data-submit-action]");
   if (!form) return;
@@ -635,6 +1068,12 @@ document.addEventListener("submit", async (e) => {
     return;
   }
 
+  if (act === "explorer-search") {
+    explorerState.query = String(fd.get("q") || "").trim();
+    await runExplorerGymFitSearch();
+    return;
+  }
+
   if (act === "join-crew") {
     const code = String(fd.get("crewCode") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
     if (!code) return;
@@ -673,37 +1112,6 @@ document.addEventListener("submit", async (e) => {
     const prompt = String(fd.get("prompt") || "").trim();
     form.reset();
     await handleCoachPrompt(prompt);
-    return;
-  }
-
-  if (act === "gymfit-search") {
-    const q = String(fd.get("q") || "").trim();
-    const host = document.getElementById("gymfit-results");
-    if (host) host.innerHTML = `<div style="color:var(--text-2)">Recherche sur GymFit API v2…</div>`;
-    try {
-      const res = await searchGymFitExercises(q, 8);
-      if (!res.items.length) {
-        host.innerHTML = `<div style="color:var(--text-2)">Aucun résultat pour « ${escapeHtml(q)} ».</div>`;
-        return;
-      }
-      host.innerHTML = res.items
-        .map((it) => {
-          const name = it.name || it.title || "Exercice";
-          const slug = it.slug || it.id || name;
-          const muscle = it.primary_muscle || it.target || it.bodyPart || "";
-          return `
-            <div class="feed-item" style="flex-direction:row;align-items:center;justify-content:space-between">
-              <div>
-                <strong>${escapeHtml(name)}</strong>
-                ${muscle ? `<div style="font-size:0.78rem;color:var(--text-2)">${escapeHtml(muscle)}</div>` : ""}
-              </div>
-              <button class="btn btn-primary btn-sm" data-action="add-gymfit-exo" data-name="${escapeHtml(name)}" data-slug="${escapeHtml(slug)}" type="button">+ Ajouter</button>
-            </div>`;
-        })
-        .join("");
-    } catch (err) {
-      if (host) host.innerHTML = `<div style="color:#f87171">${escapeHtml(err.message)}</div>`;
-    }
   }
 });
 
@@ -750,7 +1158,7 @@ function escapeHtml(str) {
   return String(str || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 }
 
-// PWA Install & Service Worker
+// PWA
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;

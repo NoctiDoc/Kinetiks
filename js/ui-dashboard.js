@@ -2,7 +2,7 @@ import { getState, getActiveProgram, computeMetrics, computeMuscleLoad7d, getWee
 import { getCrewState } from "./firebase.js";
 import { renderRecoveryAnatomyHtml } from "./anatomy.js";
 
-export function renderDashboard() {
+export function renderDashboard({ selectedMuscle = "", anatomyMode = "atlas", anatomeSvg = "" } = {}) {
   const st = getState();
   const prog = getActiveProgram();
   const metrics = computeMetrics(st.profile);
@@ -21,7 +21,10 @@ export function renderDashboard() {
         <h1 class="page-title">Prêt à t'entraîner${firstName}</h1>
         <p class="page-sub">${escapeHtml(st.profile.gym || "Ta salle")} · Objectif ${escapeHtml(st.profile.goal)}</p>
       </div>
-      <button class="btn btn-primary" data-nav="workout" type="button">▶ Lancer la séance</button>
+      <div class="btn-row">
+        <button class="btn btn-ghost" data-nav="explorer" type="button">◈ Explorateur 5 800 exos</button>
+        <button class="btn btn-primary" data-nav="workout" type="button">▶ Lancer la séance</button>
+      </div>
     </div>
 
     <section class="card card-hero">
@@ -62,8 +65,7 @@ export function renderDashboard() {
     </section>
 
     <section class="card">
-      <div class="section-kicker">Récupération musculaire (7 jours)</div>
-      ${renderRecoveryAnatomyHtml(scores)}
+      ${renderRecoveryAnatomyHtml(scores, { selectedMuscle, anatomyMode, anatomeSvg })}
     </section>
 
     ${

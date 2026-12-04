@@ -67,7 +67,6 @@ export function renderProfile() {
       </div>
     </section>
 
-    <!-- Paramètres avancés masqués par défaut : zéro look « debug » en usage normal -->
     <details class="advanced-box">
       <summary>
         <span>Paramètres avancés &amp; Diagnostics système</span>

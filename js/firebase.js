@@ -80,9 +80,7 @@ export async function connectCrew(roomCode) {
     disconnectCrew();
     return null;
   }
-  if (activeRoom === cleanRoom && crewState.connected) {
-    return crewState;
-  }
+  if (activeRoom === cleanRoom && crewState.connected) return crewState;
 
   disconnectCrew();
   try {
@@ -186,19 +184,9 @@ export async function testFirebaseConnection() {
   const room = (getState().crew?.code || "").trim().toUpperCase();
   if (room) {
     await connectCrew(room);
-    return {
-      ok: true,
-      uid: uid.slice(0, 8) + "...",
-      mode: `Crew connecté (${room})`,
-      membersCount: crewState.members.length,
-    };
+    return { ok: true, uid: uid.slice(0, 8) + "...", mode: `Crew connecté (${room})`, membersCount: crewState.members.length };
   }
-  return {
-    ok: true,
-    uid: uid.slice(0, 8) + "...",
-    mode: "Auth prête (Mode Solo actif)",
-    membersCount: 0,
-  };
+  return { ok: true, uid: uid.slice(0, 8) + "...", mode: "Auth prête (Mode Solo actif)", membersCount: 0 };
 }
 
 export function getCurrentUid() {

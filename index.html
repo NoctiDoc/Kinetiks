@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Kinetiks" />
-  <title>Kinetiks — Entraînement, Coach IA &amp; Crew</title>
+  <title>Kinetiks — Entraînement, Anatomie HD &amp; Crew</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
   <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
@@ -34,6 +34,10 @@
         <button class="nav-item" data-nav="workout">
           <span class="nav-icon" aria-hidden="true">◉</span>
           <span>Séance</span>
+        </button>
+        <button class="nav-item" data-nav="explorer">
+          <span class="nav-icon" aria-hidden="true">◈</span>
+          <span>Exercices</span>
         </button>
         <button class="nav-item" data-nav="crew">
           <span class="nav-icon" aria-hidden="true">◎</span>
@@ -72,6 +76,7 @@
           <span class="brand-title">Kinetiks</span>
         </div>
         <div class="mobile-header-actions">
+          <button class="chip-status" data-nav="explorer" type="button">◈ Exos</button>
           <span class="chip-status" id="mobile-status-chip">Solo</span>
           <button class="icon-btn" data-action="open-spotify" title="Ouvrir Spotify" type="button">♫</button>
         </div>
@@ -113,7 +118,7 @@
     </nav>
   </div>
 
-  <!-- Modale universelle (Onboarding, Fiche Exercice, Fin de séance) -->
+  <!-- Modale universelle (Onboarding, Fiche Média/Anatomie, Machine Occupée) -->
   <div id="modal-backdrop" class="modal-backdrop" hidden>
     <div class="modal-sheet" role="dialog" aria-modal="true" id="modal-content"></div>
   </div>

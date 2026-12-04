@@ -19,7 +19,9 @@ export function renderWorkout() {
   const exercisesHtml = prog.exercises
     .map((ex, exIdx) => {
       const prev = st.lastPerfs[ex.id];
-      const primaryLabels = (ex.primary || []).map((m) => MUSCLE_LABELS[m] || m).join(" · ");
+      const primaryBadges = (ex.primary || [])
+        .map((m) => `<span class="badge badge-accent">${escapeHtml(MUSCLE_LABELS[m] || m)}</span>`)
+        .join("");
 
       const rowsHtml = ex.sets
         .map(
@@ -39,10 +41,11 @@ export function renderWorkout() {
           <div class="exo-head">
             <div>
               <h3 class="exo-name">${escapeHtml(ex.name)}</h3>
-              <div class="exo-meta">${escapeHtml(primaryLabels)} · Repos ${ex.restSec || 90}s</div>
+              <div class="exo-meta">${primaryBadges}<span>Repos ${ex.restSec || 90}s</span></div>
             </div>
             <div class="btn-row">
-              <button class="btn btn-ghost btn-sm" data-action="open-exo-guide" data-ex="${exIdx}" type="button">Anatomie &amp; Guide</button>
+              <button class="btn btn-ghost btn-sm" data-action="open-exo-guide" data-ex="${exIdx}" type="button">▶ Média &amp; Anatomie</button>
+              <button class="btn btn-ghost btn-sm" data-action="open-swap" data-ex="${exIdx}" type="button">⇄ Machine occupée ?</button>
             </div>
           </div>
           ${ex.cue ? `<div style="font-size:0.83rem;color:var(--text-1);background:var(--bg-2);padding:9px 12px;border-radius:10px;border-left:3px solid var(--accent)">${escapeHtml(ex.cue)}</div>` : ""}
@@ -52,8 +55,9 @@ export function renderWorkout() {
             </div>
             ${rowsHtml}
           </div>
-          <div class="btn-row">
+          <div class="btn-row" style="justify-content:space-between">
             <button class="btn btn-ghost btn-sm" data-action="add-set" data-ex="${exIdx}" type="button">+ Série</button>
+            <button class="btn btn-ghost btn-sm" data-action="remove-exo" data-ex="${exIdx}" type="button" style="color:var(--text-2)">Retirer</button>
           </div>
         </article>`;
     })
@@ -66,13 +70,12 @@ export function renderWorkout() {
         <p class="page-sub">${doneSets} / ${totalSets} séries validées · Progression sauvegardée en direct</p>
       </div>
       <div class="btn-row">
-        <button class="btn btn-ghost btn-sm" data-action="open-gymfit-search" type="button">🔎 Ajouter via GymFit v2</button>
+        <button class="btn btn-ghost btn-sm" data-nav="explorer" type="button">◈ Ajouter un exercice</button>
         <button class="btn btn-primary" data-action="finish-workout" type="button">Terminer la séance</button>
       </div>
     </div>
 
     <div class="pill-tabs">${progTabs}</div>
-
     ${exercisesHtml}
   `;
 }

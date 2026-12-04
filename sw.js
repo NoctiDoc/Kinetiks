@@ -1,4 +1,4 @@
-const CACHE_NAME = "kinetiks-shell-v1.0.0";
+const CACHE_NAME = "kinetiks-shell-v2.0.0";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,12 +6,15 @@ const APP_SHELL = [
   "./css/tokens.css",
   "./css/app.css",
   "./js/config.js",
+  "./js/exercises-db.js",
   "./js/store.js",
   "./js/api.js",
+  "./js/media.js",
   "./js/firebase.js",
   "./js/anatomy.js",
   "./js/ui-dashboard.js",
   "./js/ui-workout.js",
+  "./js/ui-explorer.js",
   "./js/ui-crew.js",
   "./js/ui-coach.js",
   "./js/ui-profile.js",
@@ -36,8 +39,6 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-First pour l'app shell (mises à jour GitHub Pages visibles immédiatement)
-// avec bascule cache hors-ligne garantie en salle de sport.
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
