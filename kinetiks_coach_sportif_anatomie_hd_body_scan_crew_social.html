@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Kinetiks — Coach Sportif, Anatomie HD, Body Scan & Crew Social</title>
+<style>
+  :root {
+    --bg: #090A0C;
+    --surface: #111317;
+    --surface-2: #171A20;
+    --surface-3: #1F232C;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #F4F5F7;
+    --text-2: #98A0AE;
+    --text-3: #646D7D;
+    --accent: #E5A00D;
+    --accent-soft: rgba(229,160,13,0.14);
+    --green: #34D399;
+    --green-soft: rgba(52,211,153,0.14);
+    --spotify: #1DB954;
+    --spotify-soft: rgba(29,185,84,0.14);
+    --red: #F87171;
+    --red-soft: rgba(248,113,113,0.14);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 15px; line-height: 1.45;
+    overscroll-behavior-y: none; touch-action: manipulation;
+    user-select: none; -webkit-user-select: none;
+    min-height: 100dvh; overflow-x: hidden;
+  }
+
+  input, select, textarea {
+    font-size: 16px !important; font-family: inherit; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border-strong);
+    border-radius: 10px; padding: 10px 12px; width: 100%; outline: none;
+    user-select: text; -webkit-user-select: text;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); padding: 0; flex-shrink: 0; }
+
+  button {
+    font-family: inherit; cursor: pointer; border: none; border-radius: 10px;
+    font-weight: 600; touch-action: manipulation; transition: opacity 0.15s, transform 0.1s;
+  }
+  button:active { transform: scale(0.98); }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* Header sticky */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(9,10,12,0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 15px; }
+  .brand-badge {
+    width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #090A0C;
+    display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-weight: 800; font-size: 14px;
+  }
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--green-soft); color: var(--green);
+    border: 1px solid rgba(52,211,153,0.35); padding: 5px 9px;
+    border-radius: 999px; font-size: 11px; font-weight: 700;
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    animation: pulseDot 1.6s infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(1.3); }
+  }
+
+  .btn-spotify {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: var(--spotify-soft); color: var(--spotify);
+    border: 1px solid rgba(29,185,84,0.38); padding: 6px 10px;
+    border-radius: 999px; font-size: 11px; font-weight: 700;
+  }
+  .btn-profile {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+    padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* Layout */
+  .container { max-width: 720px; margin: 0 auto; padding: 14px 14px calc(94px + env(safe-area-inset-bottom)); }
+  .section-title { font-size: 20px; font-weight: 700; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .section-sub { font-size: 13px; color: var(--text-2); margin: 0 0 14px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .label-xs { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text-2); font-weight: 600; display: block; margin-bottom: 5px; }
+
+  .btn-primary { background: var(--accent); color: #090A0C; padding: 11px 15px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); padding: 9px 13px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-ghost { background: transparent; color: var(--text-2); border: 1px solid var(--border); padding: 7px 11px; font-size: 12px; }
+  .btn-danger { background: var(--red-soft); color: var(--red); border: 1px solid rgba(248,113,113,0.3); padding: 8px 12px; font-size: 12px; }
+  .btn-icon-close {
+    width: 32px; height: 32px; border-radius: 8px; background: var(--red-soft); color: var(--red);
+    border: 1px solid rgba(248,113,113,0.28); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+  }
+
+  .day-pills-row { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
+  .day-pills-row::-webkit-scrollbar { display: none; }
+  .day-pill {
+    flex: 1 0 auto; min-width: 48px; text-align: center; padding: 9px 12px; border-radius: 999px;
+    background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 13px; font-weight: 700;
+  }
+  .day-pill.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+  .action-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+  /* Exercise Card */
+  .exo-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 13px; padding: 13px; margin-bottom: 12px; }
+  .exo-header-grid { display: grid; grid-template-columns: 74px minmax(0, 1fr) 32px; gap: 10px; align-items: start; margin-bottom: 10px; }
+  .exo-thumb {
+    width: 74px; height: 62px; border-radius: 10px;
+    background: radial-gradient(ellipse at 50% 42%, #191E29 0%, #090B0E 100%);
+    border: 1px solid var(--border-strong); display: flex; align-items: center; justify-content: center;
+    cursor: pointer; overflow: hidden; padding: 2px;
+  }
+  .exo-name { font-size: 15px; font-weight: 700; color: var(--text); margin: 0 0 5px; line-height: 1.3; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); border: 1px solid var(--border); }
+  .tag-accent { background: var(--accent-soft); color: var(--accent); border-color: rgba(229,160,13,0.35); }
+  .tag-green { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,0.35); }
+
+  .exo-toolbar-3 {
+    display: grid; grid-template-columns: 1.45fr 1fr 0.9fr; gap: 6px;
+    padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .exo-toolbar-3 button { height: 35px; padding: 0 8px; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+  .order-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .scheme-preview { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--border); font-family: var(--mono); font-size: 12px; color: var(--accent); }
+
+  /* Boxes */
+  .rationale-box { border-left: 3px solid var(--accent); background: var(--surface-2); padding: 11px 13px; border-radius: 0 10px 10px 0; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
+  .rationale-box strong { color: var(--text); }
+  .pro-cue-box { background: rgba(229,160,13,0.09); border: 1px solid rgba(229,160,13,0.38); border-radius: 11px; padding: 11px 13px; margin-bottom: 10px; }
+  .confirm-card { background: rgba(52,211,153,0.08); border: 1px solid rgba(52,211,153,0.42); border-radius: 12px; padding: 12px; margin-top: 10px; }
+  .confirm-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 13px; cursor: pointer; }
+  .confirm-item:last-of-type { border-bottom: none; }
+
+  .coach-chat-box { background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip-btn { background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 600; }
+
+  /* Live Sets */
+  .set-row { display: grid; grid-template-columns: 30px 1fr 1fr 44px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .set-row:last-child { border-bottom: none; }
+  .set-row.done { opacity: 0.58; }
+  .set-check { width: 44px; height: 40px; border-radius: 9px; background: var(--surface-3); border: 1px solid var(--border-strong); color: var(--text-2); font-size: 16px; display: flex; align-items: center; justify-content: center; }
+  .set-check.checked { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+
+  /* Floating Timer */
+  .timer-pill {
+    position: fixed; bottom: calc(74px + env(safe-area-inset-bottom)); left: 14px; right: 14px; max-width: 692px; margin: 0 auto;
+    background: #171A20; border: 1px solid var(--accent); border-radius: 14px; padding: 10px 14px;
+    display: none; align-items: center; justify-content: space-between; gap: 10px; z-index: 45; box-shadow: 0 10px 30px rgba(0,0,0,0.75);
+  }
+  .timer-pill.visible { display: flex; }
+
+  /* Bottom Nav (6 tabs) */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(11,13,17,0.96); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .nav-btn { background: transparent; color: var(--text-3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 1px; font-size: 10px; font-weight: 600; border-radius: 8px; }
+  .nav-btn.active { color: var(--accent); }
+  .nav-btn svg { width: 19px; height: 19px; stroke-width: 1.8; pointer-events: none; }
+  .nav-btn span { pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* Bottom Sheet */
+  .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 80; display: none; align-items: flex-end; justify-content: center; }
+  .sheet-backdrop.open { display: flex; }
+  .sheet-panel { background: var(--surface); border-top: 1px solid var(--border-strong); border-radius: 18px 18px 0 0; width: 100%; max-width: 720px; max-height: 90dvh; overflow-y: auto; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 99px; background: var(--border-strong); margin: 0 auto 14px; }
+
+  /* Media Stage */
+  .media-stage { position: relative; width: 100%; height: 220px; background: #07080A; border: 1px solid var(--border-strong); border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+  .media-stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .media-badge { position: absolute; top: 8px; left: 8px; background: rgba(9,10,12,0.88); border: 1px solid var(--border-strong); color: var(--accent); font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+  .media-step-badge { position: absolute; bottom: 8px; right: 8px; background: rgba(9,10,12,0.88); border: 1px solid var(--border-strong); color: var(--text); font-family: var(--mono); font-size: 10px; padding: 3px 8px; border-radius: 6px; }
+
+  /* KPI & Crew */
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpi-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .kpi-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); margin: 4px 0 2px; }
+  .quota-badge { font-family: var(--mono); font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--surface-3); color: var(--green); border: 1px solid rgba(52,211,153,0.35); }
+
+  .status-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; margin-bottom: 12px; background: var(--surface-2); border: 1px solid var(--border-strong); }
+  .status-banner.at-gym { background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.45); }
+  .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; }
+  .week-day-btn { padding: 8px 2px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; }
+  .week-day-btn.mine { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .crew-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+  .crew-table th, .crew-table td { padding: 6px 3px; text-align: center; border-bottom: 1px solid var(--border); }
+  .crew-table th:first-child, .crew-table td:first-child { text-align: left; font-weight: 600; }
+  .feed-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .feed-photo { width: 100%; max-height: 220px; object-fit: cover; border-radius: 9px; margin: 8px 0; border: 1px solid var(--border); display: block; }
+
+  .onboarding { position: fixed; inset: 0; background: var(--bg); z-index: 100; overflow-y: auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); display: none; }
+  .onboarding.open { display: block; }
+  .toast { position: fixed; top: calc(64px + env(safe-area-inset-top)); left: 16px; right: 16px; max-width: 480px; margin: 0 auto; background: var(--surface-3); border: 1px solid var(--accent); color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: 13px; z-index: 120; display: none; text-align: center; }
+  .toast.show { display: block; }
+</style>
+<!-- Firebase Compat v10.12.2 (CDN officiel gstatic) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<!-- Header Sticky -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge">K</div>
+    <span>Kinetiks</span>
+  </div>
+  <div class="top-actions">
+    <button type="button" id="headerLivePill" class="live-pill" data-action="switch-tab" data-tab="crew" title="Membres à la salle">
+      <span class="live-dot"></span>
+      <span id="headerLiveCount">0</span>
+    </button>
+    <button type="button" class="btn-spotify" data-action="open-spotify" title="Ouvrir Spotify">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="pointer-events:none;"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+      <span style="pointer-events:none;">Spotify</span>
+    </button>
+    <button type="button" id="headerProfileBtn" class="btn-profile" data-action="open-profile-switcher">Profil</button>
+  </div>
+</header>
+
+<!-- Main App -->
+<main id="app" class="container"></main>
+
+<!-- Floating Rest Timer -->
+<div id="timerPill" class="timer-pill">
+  <div>
+    <div class="label-xs" style="margin:0;">REPOS EN COURS</div>
+    <div id="timerDisplay" class="mono" style="font-size:22px;font-weight:700;color:var(--accent);">01:30</div>
+  </div>
+  <div style="display:flex;gap:6px;">
+    <button type="button" class="btn-secondary" style="padding:8px 10px;" data-action="timer-adjust" data-delta="-15">-15s</button>
+    <button type="button" class="btn-secondary" style="padding:8px 10px;" data-action="timer-adjust" data-delta="15">+15s</button>
+    <button type="button" class="btn-danger" data-action="timer-stop">Stop</button>
+  </div>
+</div>
+
+<!-- Bottom Nav (6 Tabs) -->
+<nav class="bottom-nav">
+  <button type="button" class="nav-btn active" data-action="switch-tab" data-tab="programme">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    <span>Programme</span>
+  </button>
+  <button type="button" class="nav-btn" data-action="switch-tab" data-tab="seance">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6.5 6.5h11M6.5 17.5h11M4 9.5v5M20 9.5v5M2 11v2M22 11v2M8 12h8"/></svg>
+    <span>Séance</span>
+  </button>
+  <button type="button" class="nav-btn" data-action="switch-tab" data-tab="crew">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    <span>Crew</span>
+  </button>
+  <button type="button" class="nav-btn" data-action="switch-tab" data-tab="stats">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    <span>Stats</span>
+  </button>
+  <button type="button" class="nav-btn" data-action="switch-tab" data-tab="scan">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="10" r="3"/><path d="M7 18c1.5-2.5 8.5-2.5 10 0"/></svg>
+    <span>Scan</span>
+  </button>
+  <button type="button" class="nav-btn" data-action="switch-tab" data-tab="profil">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-4 14.2-4 16 0"/></svg>
+    <span>Profil</span>
+  </button>
+</nav>
+
+<!-- Reusable Bottom Sheet -->
+<div id="sheetBackdrop" class="sheet-backdrop" data-action="backdrop-close">
+  <div class="sheet-panel">
+    <div class="sheet-handle"></div>
+    <div id="sheetContent"></div>
+  </div>
+</div>
+
+<!-- Onboarding Overlay -->
+<div id="onboarding" class="onboarding">
+  <div style="max-width:520px;margin:0 auto;">
+    <div class="brand" style="margin-bottom:10px;">
+      <div class="brand-badge">K</div>
+      <span>Bienvenue sur Kinetiks</span>
+    </div>
+    <p class="section-sub">Coach hybride sécurisé via Cloudflare Worker + Crew Social temps réel Firebase.</p>
+    <button type="button" class="btn-primary" style="width:100%;margin-bottom:14px;padding:13px;" data-action="start-demo">
+      ⚡ Démarrer avec profil démo (1 clic)
+    </button>
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);margin-bottom:10px;">OU CRÉE TON PROFIL PERSONNEL</div>
+      <div style="margin-bottom:10px;"><label class="label-xs">Prénom ou Pseudo</label><input id="obName" type="text" placeholder="Ex. Alex, Sam, Camille..."></div>
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div><label class="label-xs">Sexe</label><select id="obSex"><option value="M">Homme</option><option value="F">Femme</option></select></div>
+        <div><label class="label-xs">Âge</label><input id="obAge" type="number" value="28" min="14" max="90"></div>
+      </div>
+      <div class="grid-3" style="margin-bottom:10px;">
+        <div><label class="label-xs">Taille (cm)</label><input id="obHeight" type="number" value="178"></div>
+        <div><label class="label-xs">Poids (kg)</label><input id="obWeight" type="number" step="0.1" value="82.0"></div>
+        <div><label class="label-xs">% Gras (opt.)</label><input id="obBf" type="number" step="0.5" placeholder="Ex. 18"></div>
+      </div>
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div><label class="label-xs">Niveau</label><select id="obLevel"><option value="debutant">Débutant</option><option value="intermediaire" selected>Intermédiaire</option><option value="avance">Avancé</option></select></div>
+        <div><label class="label-xs">Séances / sem</label><select id="obFreq"><option value="3">3j/sem</option><option value="4" selected>4j/sem</option><option value="5">5j/sem</option></select></div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label class="label-xs">Objectif</label>
+        <select id="obStyle">
+          <option value="hypertrophie">Hypertrophie Esthétique</option>
+          <option value="powerbuilding">Powerbuilding (Force + Volume)</option>
+          <option value="force">Force Pure (5x5)</option>
+          <option value="perte_gras">Perte de gras & Densité</option>
+        </select>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label class="label-xs">Code Crew (partagé avec tes potes)</label>
+        <input id="obCrew" type="text" value="FITNESS-CREW" placeholder="Ex. FITNESS-CREW">
+      </div>
+      <button type="button" class="btn-secondary" style="width:100%;border-color:var(--accent);color:var(--accent);" data-action="complete-onboarding">Créer mon profil</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   1. CONFIGURATION RÉSEAU (ZÉRO CLÉ SECRÈTE GEMINI / GYMFIT DANS LE CODE)
+   ============================================================================ */
+const WORKER_URL = "https://kinetiks-proxy.fabyalexandre07.workers.dev";
+const OPEN_SOURCE = {
+  gifSearch: "https://oss.exercisedb.dev/api/v1/exercises/search",
+  fdbCdn: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises",
+  openMeteo: "https://api.open-meteo.com/v1/forecast"
+};
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCWjuxwokKl49qeCkLohqUZBkpg-jPN5b4",
+  authDomain: "kinetiks-crew.firebaseapp.com",
+  projectId: "kinetiks-crew",
+  storageBucket: "kinetiks-crew.firebasestorage.app",
+  messagingSenderId: "453499599422",
+  appId: "1:453499599422:web:0de316bf9dfbb8fe576f6f",
+  measurementId: "G-YN5WHQXNXN"
+};
+
+/* ============================================================================
+   2. BASE EMBARQUÉE : 30 EXERCICES FITNESS PARK COMPLETS
+   ============================================================================ */
+const EXERCISES_DB = [
+  { id:'pec_bench_bar', fdbSlug:'Barbell_Bench_Press_-_Medium_Grip', gifQuery:'barbell bench press', gymfitQuery:'bench press', name:'Développé couché barre', muscle:'Pectoraux', secondary:['Triceps','Épaules'], equip:'barre', pattern:'press_h',
+    proCue:'Resserre et abaisse les omoplates dans le banc avant de décrocher. Imagine « plier la barre » vers l’intérieur.',
+    jointPath:'Coudes à ~45° du buste, barre au bas des pectoraux puis remontée en léger arc.',
+    setup:'Allongé sur le banc, yeux sous la barre, pieds ancrés au sol.',
+    execution:'Descends sur 2-3 s sans rebond, pousse explosivement.',
+    mistakes:'Coudes à 90°, rebond sur le sternum.' },
+  { id:'pec_incline_db', fdbSlug:'Incline_Dumbbell_Press', gifQuery:'incline dumbbell bench press', gymfitQuery:'incline dumbbell press', name:'Développé incliné haltères (30°)', muscle:'Pectoraux', secondary:['Épaules','Triceps'], equip:'halteres', pattern:'press_h',
+    proCue:'Poignets neutres à 30°, étirement profond en bas puis rapproche les coudes en haut.',
+    jointPath:'Banc à 30° max ; avant-bras verticaux sous les haltères.',
+    setup:'Banc à 30°, omoplates fixées au dossier, poitrine sortie.',
+    execution:'Descends sur 3 s, repousse en contractant fort 1 s en haut.',
+    mistakes:'Banc trop incliné (45°+), coudes trop en arrière.' },
+  { id:'pec_conv_machine', fdbSlug:'Machine_Bench_Press', gifQuery:'lever chest press', gymfitQuery:'chest press machine', name:'Développé assis machine convergente', muscle:'Pectoraux', secondary:['Triceps','Épaules'], equip:'machine', pattern:'press_h',
+    proCue:'Plaque l’arrière des épaules au dossier et garde la cage haute sans jamais enrouler les épaules.',
+    jointPath:'Poignées alignées milieu sternum, poussée convergente guidée.',
+    setup:'Siège réglé milieu poitrine, pieds fermes au sol.',
+    execution:'Pousse jusqu’au squeeze 1 s, reviens lentement sur 3 s.',
+    mistakes:'Enrouler les épaules en fin de poussée.' },
+  { id:'pec_cable_fly', fdbSlug:'Cable_Crossover', gifQuery:'cable standing fly', gymfitQuery:'cable fly', name:'Écartés à la poulie vis-à-vis', muscle:'Pectoraux', secondary:['Épaules'], equip:'poulie', pattern:'fly',
+    proCue:'Rapproche l’intérieur des coudes l’un de l’autre et presse fort les pectoraux 1 seconde en bas.',
+    jointPath:'Coude verrouillé à ~15° ; adduction horizontale pure.',
+    setup:'Poulies hauteur épaules, un pied en avant, buste penché.',
+    execution:'Grand arc de cercle, squeeze 1 s, retour contrôlé.',
+    mistakes:'Plier les coudes et transformer en développé.' },
+  { id:'pec_dips', fdbSlug:'Dips_-_Chest_Version', gifQuery:'chest dip', gymfitQuery:'chest dips', name:'Dips buste penché (Pectoraux)', muscle:'Pectoraux', secondary:['Triceps','Épaules'], equip:'poids_corps', pattern:'press_h',
+    proCue:'Incline le buste à 30° vers l’avant et descends bras parallèles au sol sans hausser les épaules.',
+    jointPath:'Coudes légèrement ouverts, descente contrôlée à 90°.',
+    setup:'Mains sur barres parallèles, genoux fléchis croisés.',
+    execution:'Descends sur 2-3 s, remonte en poussant fort.',
+    mistakes:'Descendre trop bas avec épaules qui roulent devant.' },
+  { id:'pec_pushups', fdbSlug:'Pushups', gifQuery:'push up', gymfitQuery:'push up', name:'Pompes classiques', muscle:'Pectoraux', secondary:['Triceps','Abdos'], equip:'poids_corps', pattern:'press_h',
+    proCue:'Visse les paumes dans le sol vers l’extérieur et pousse le sol loin en haut.',
+    jointPath:'Coudes à 45°, corps gainé rigide.',
+    setup:'Mains largeur > épaules, fessiers et abdos serrés.',
+    execution:'Poitrine à 2 cm du sol sur 2-3 s, repousse fermement.',
+    mistakes:'Creuser les lombaires.' },
+
+  { id:'back_lat_pulldown', fdbSlug:'Wide-Grip_Lat_Pulldown', gifQuery:'cable lat pulldown', gymfitQuery:'lat pulldown', name:'Tirage vertical poulie haute', muscle:'Dos', secondary:['Biceps','Épaules'], equip:'poulie', pattern:'pull_v',
+    proCue:'Initie en abaissant les épaules loin des oreilles, puis tire avec les coudes vers les hanches.',
+    jointPath:'Coudes tirés dans le plan frontal, barre au haut du sternum.',
+    setup:'Boudins calés sur les cuisses, prise pronation 1,3× largeur épaules.',
+    execution:'Tire vers les clavicules en sortant la poitrine, étire en haut.',
+    mistakes:'Tirer derrière la nuque ou se balancer.' },
+  { id:'back_pullups', fdbSlug:'Pullups', gifQuery:'pull up', gymfitQuery:'pull up', name:'Tractions pronation', muscle:'Dos', secondary:['Biceps','Abdos'], equip:'poids_corps', pattern:'pull_v',
+    proCue:'Amène la poitrine vers la barre en serrant les omoplates vers le bas et l’arrière.',
+    jointPath:'Suspension complète en bas, coudes tirés vers les flancs.',
+    setup:'Prise pronation, abdos gainés.',
+    execution:'Menton au-dessus de la barre, descente contrôlée 3 s.',
+    mistakes:'Demi-répétitions sans tendre les bras.' },
+  { id:'back_chest_row', fdbSlug:'Dumbbell_Incline_Row', gifQuery:'dumbbell incline row', gymfitQuery:'chest supported row', name:'Rowing buste appuyé banc incliné', muscle:'Dos', secondary:['Biceps','Arrière épaule'], equip:'halteres', pattern:'pull_h',
+    proCue:'Poitrine collée au banc, resserre les omoplates en dirigeant les haltères vers les hanches.',
+    jointPath:'Trajectoire en arc vers la taille, zéro stress lombaire.',
+    setup:'Ventre et poitrine sur banc à 35-45°, prise neutre.',
+    execution:'Tire les coudes en arrière, squeeze 1 s, redescends lentement.',
+    mistakes:'Décoller le buste par à-coups.' },
+  { id:'back_seated_cable', fdbSlug:'Seated_Cable_Rows', gifQuery:'cable seated row', gymfitQuery:'seated cable row', name:'Tirage horizontal poulie basse', muscle:'Dos', secondary:['Biceps'], equip:'poulie', pattern:'pull_h',
+    proCue:'Laisse les épaules s’étirer devant sans arrondir les lombaires, puis resserre les omoplates.',
+    jointPath:'Poignée vers le nombril, avant-bras parallèles au câble.',
+    setup:'Genoux souples, dos droit, épaules basses.',
+    execution:'Tire vers le bas du sternum, contrôle le retour.',
+    mistakes:'Osciller d’avant en arrière avec le dos.' },
+  { id:'back_one_arm_row', fdbSlug:'One-Arm_Dumbbell_Row', gifQuery:'dumbbell one arm row', gymfitQuery:'one arm dumbbell row', name:'Rowing unilatéral haltère', muscle:'Dos', secondary:['Biceps','Abdos'], equip:'halteres', pattern:'pull_h',
+    proCue:'Commence par le côté faible et tire en arc vers la poche arrière du short sans tourner le buste.',
+    jointPath:'Buste stable parallèle au sol, coude rasant le flanc.',
+    setup:'Main et genou en appui sur banc, dos plat.',
+    execution:'Tire vers la hanche, squeeze 1 s, étire complètement.',
+    mistakes:'Pivoter le torse pour lever trop lourd.' },
+  { id:'back_straight_arm', fdbSlug:'Straight-Arm_Pulldown', gifQuery:'cable straight arm pulldown', gymfitQuery:'straight arm pulldown', name:'Pull-over poulie haute bras tendus', muscle:'Dos', secondary:['Triceps','Abdos'], equip:'poulie', pattern:'pull_v',
+    proCue:'Garde les coudes légèrement fléchis et verrouillés ; abaisse la barre jusqu’aux cuisses en serrant les dorsaux.',
+    jointPath:'Extension pure de l’épaule dans le plan sagittal.',
+    setup:'Debout face à la poulie haute, buste incliné à 30°.',
+    execution:'Tire vers les cuisses, squeeze 1 s, remonte haut pour étirer.',
+    mistakes:'Plier les coudes comme une extension triceps.' },
+
+  { id:'leg_press_45', fdbSlug:'Leg_Press', gifQuery:'sled 45 leg press', gymfitQuery:'leg press', name:'Presse à cuisses inclinée 45°', muscle:'Quadriceps', secondary:['Fessiers','Ischios'], equip:'machine', pattern:'squat',
+    proCue:'Agrippe fort les poignées pour verrouiller le bassin au siège et stoppe avant que les lombaires décollent.',
+    jointPath:'Genoux dans l’axe des orteils, poussée sur tout le pied.',
+    setup:'Bassin collé au siège, pieds largeur d’épaules au centre.',
+    execution:'Descends sur 3 s à ~95°, pousse sans verrouiller les genoux.',
+    mistakes:'Décoller le sacrum ou rentrer les genoux.' },
+  { id:'leg_hack_squat', fdbSlug:'Hack_Squat', gifQuery:'sled hack squat', gymfitQuery:'hack squat', name:'Hack Squat machine', muscle:'Quadriceps', secondary:['Fessiers'], equip:'machine', pattern:'squat',
+    proCue:'Talons ancrés à 100 %, laisse les genoux avancer au-dessus des orteils en contrôlant 3 s.',
+    jointPath:'Dos plaqué au chariot, flexion profonde dans l’axe des pieds.',
+    setup:'Épaules sous les coussins, pieds avancés largeur d’épaules.',
+    execution:'Descends sous contrôle, remonte explosivement.',
+    mistakes:'Décoller les talons du plateau.' },
+  { id:'leg_goblet', fdbSlug:'Goblet_Squat', gifQuery:'dumbbell goblet squat', gymfitQuery:'goblet squat', name:'Goblet Squat haltère', muscle:'Quadriceps', secondary:['Fessiers','Abdos'], equip:'halteres', pattern:'squat',
+    proCue:'Serre les coudes contre les côtes pour garder le buste vertical et descends entre tes hanches.',
+    jointPath:'Centre de gravité vertical, genoux ouverts.',
+    setup:'Haltère vertical contre la poitrine.',
+    execution:'Descends sous la parallèle, pousse fort sur les pieds.',
+    mistakes:'Laisser l’haltère s’éloigner du torse.' },
+  { id:'leg_extension', fdbSlug:'Leg_Extensions', gifQuery:'lever leg extension', gymfitQuery:'leg extension', name:'Leg Extension machine assise', muscle:'Quadriceps', secondary:[], equip:'machine', pattern:'iso_leg',
+    proCue:'Tire les pointes de pieds vers toi et marque 1 seconde de pause jambes tendues en haut.',
+    jointPath:'Axe machine aligné avec l’articulation du genou.',
+    setup:'Boudin au-dessus des chevilles, poignées saisies.',
+    execution:'Tends les jambes, squeeze 1 s, redescends sur 3 s.',
+    mistakes:'Donner un coup de reins.' },
+  { id:'leg_bulgarian', fdbSlug:'Single_Leg_Squat', gifQuery:'dumbbell bulgarian split squat', gymfitQuery:'bulgarian split squat', name:'Fentes bulgares haltères', muscle:'Quadriceps', secondary:['Fessiers'], equip:'halteres', pattern:'squat',
+    proCue:'Descends le genou arrière vers le sol en gardant 80 % du poids sur le pied avant.',
+    jointPath:'Genou avant aligné avec les orteils, buste légèrement penché.',
+    setup:'Pied arrière posé sur banc, haltères en mains.',
+    execution:'Descends sur 3 s, repousse fort par le milieu du pied avant.',
+    mistakes:'Pousser avec la jambe arrière.' },
+
+  { id:'ham_seated_curl', fdbSlug:'Seated_Leg_Curl', gifQuery:'lever seated leg curl', gymfitQuery:'seated leg curl', name:'Leg Curl assis machine', muscle:'Ischios', secondary:['Mollets'], equip:'machine', pattern:'iso_leg',
+    proCue:'Verrouille fort le coussin sur les cuisses et penche légèrement le buste en avant pour pré-étirer.',
+    jointPath:'Flexion pure du genou en amenant les talons sous le siège.',
+    setup:'Genoux sur l’axe, boudin au-dessus du tendon d’Achille.',
+    execution:'Fléchis à fond, squeeze 1 s, remonte sur 3 s.',
+    mistakes:'Décoller les cuisses du siège.' },
+  { id:'ham_rdl_db', fdbSlug:'Stiff-Legged_Dumbbell_Deadlift', gifQuery:'dumbbell romanian deadlift', gymfitQuery:'romanian deadlift', name:'Soulevé de terre RDL haltères', muscle:'Ischios', secondary:['Fessiers'], equip:'halteres', pattern:'hinge',
+    proCue:'Imagine fermer une portière derrière toi avec tes fesses : dès que les hanches ne reculent plus, remonte.',
+    jointPath:'Charnière de hanche pure, genoux fixés à ~15°, haltères au ras des cuisses.',
+    setup:'Pieds largeur de hanches, omoplates fixées, dos neutre.',
+    execution:'Recule les hanches jusqu’à l’étirement max, contracte les fessiers.',
+    mistakes:'Arrondir le bas du dos.' },
+  { id:'glute_hip_thrust', fdbSlug:'Barbell_Hip_Thrust', gifQuery:'barbell hip thrust', gymfitQuery:'hip thrust', name:'Hip Thrust machine ou barre', muscle:'Fessiers', secondary:['Ischios'], equip:'machine', pattern:'hinge',
+    proCue:'Menton rentré vers la poitrine et rétroversion du bassin en haut pour contracter les fessiers.',
+    jointPath:'Tibias verticaux à 90° en haut, poussée par les talons.',
+    setup:'Pointe des omoplates sur le banc, pieds largeur d’épaules.',
+    execution:'Pousse les hanches à l’horizontale, squeeze 1-2 s.',
+    mistakes:'Hyper-cambrer les lombaires.' },
+
+  { id:'sh_ohp_db', fdbSlug:'Dumbbell_Shoulder_Press', gifQuery:'dumbbell seated shoulder press', gymfitQuery:'shoulder press', name:'Développé militaire assis haltères', muscle:'Épaules', secondary:['Triceps'], equip:'halteres', pattern:'press_v',
+    proCue:'Ramène les coudes à ~30° devant le plan du buste (plan scapulaire) pour protéger la coiffe.',
+    jointPath:'Trajectoire verticale au-dessus des oreilles, abdos gainés.',
+    setup:'Dossier à 80-85°, pieds ancrés.',
+    execution:'Pousse sans verrouiller brutalement, redescends aux oreilles.',
+    mistakes:'Cambrer le bas du dos.' },
+  { id:'sh_lat_raise_db', fdbSlug:'Side_Lateral_Raise', gifQuery:'dumbbell lateral raise', gymfitQuery:'lateral raise', name:'Élévations latérales haltères', muscle:'Épaules', secondary:[], equip:'halteres', pattern:'iso_arm',
+    proCue:'Bloque l’angle du coude et pousse uniquement les coudes loin vers les murs latéraux.',
+    jointPath:'Élévation dans le plan scapulaire (~20° devant) jusqu’à l’horizontale.',
+    setup:'Buste incliné 10°, épaules basses, poignets neutres.',
+    execution:'Monte à hauteur d’épaules par les coudes, redescends sur 3 s.',
+    mistakes:'Hausser les épaules ou balancer le buste.' },
+  { id:'sh_face_pull', fdbSlug:'Face_Pull', gifQuery:'cable face pull', gymfitQuery:'face pull', name:'Face Pull poulie haute corde', muscle:'Arrière épaule', secondary:['Dos'], equip:'poulie', pattern:'pull_h',
+    proCue:'Tire vers le front en écartant les mains et tourne les pouces vers l’arrière (double biceps).',
+    jointPath:'Coudes hauts alignés épaules, rotation externe humérale.',
+    setup:'Poulie hauteur visage, corde pouces vers soi.',
+    execution:'Tire au front en écartant la corde, squeeze 1 s.',
+    mistakes:'Tirer vers la poitrine coudes bas.' },
+  { id:'sh_rear_fly', fdbSlug:'Reverse_Machine_Flyes', gifQuery:'lever seated reverse fly', gymfitQuery:'reverse pec deck', name:'Oiseau machine (Reverse Peck-Deck)', muscle:'Arrière épaule', secondary:['Dos'], equip:'machine', pattern:'fly',
+    proCue:'Pousse les poignées loin vers les côtés plutôt que vers l’arrière pour isoler le deltoïde postérieur.',
+    jointPath:'Abduction horizontale pure, épaules basses.',
+    setup:'Poitrine contre le coussin, prise neutre ou pronation.',
+    execution:'Ouvre jusqu’à l’alignement du dos, reviens lentement.',
+    mistakes:'Serrer trop fort les omoplates avec les trapèzes.' },
+
+  { id:'arm_incline_curl', fdbSlug:'Incline_Dumbbell_Curl', gifQuery:'dumbbell incline curl', gymfitQuery:'incline dumbbell curl', name:'Curl haltères banc incliné', muscle:'Biceps', secondary:[], equip:'halteres', pattern:'iso_arm',
+    proCue:'Garde les coudes pointés au sol derrière le buste et tourne le petit doigt vers l’extérieur.',
+    jointPath:'Flexion pure du coude immobile, étirement max du chef long.',
+    setup:'Banc à 50-60°, dos plaqué, bras pendants.',
+    execution:'Fléchis en supination, squeeze 1 s, redescends à fond.',
+    mistakes:'Avancer les coudes.' },
+  { id:'arm_hammer_curl', fdbSlug:'Hammer_Curls', gifQuery:'dumbbell hammer curl', gymfitQuery:'hammer curl', name:'Curl marteau haltères', muscle:'Biceps', secondary:[], equip:'halteres', pattern:'iso_arm',
+    proCue:'Poignets neutres (pouces vers le haut), verrouille les coudes le long des côtes.',
+    jointPath:'Flexion du coude ciblant brachial et long supinateur.',
+    setup:'Debout, haltères le long des cuisses.',
+    execution:'Monte sans élan, squeeze 1 s, redescends sur 3 s.',
+    mistakes:'Balancer les épaules.' },
+  { id:'arm_triceps_pushdown', fdbSlug:'Triceps_Pushdown_-_Rope_Attachment', gifQuery:'cable rope pushdown', gymfitQuery:'tricep pushdown', name:'Extension triceps poulie corde', muscle:'Triceps', secondary:[], equip:'poulie', pattern:'iso_arm',
+    proCue:'En bas du mouvement, écarte la corde et tourne légèrement les poignets vers l’extérieur.',
+    jointPath:'Bras vertical fixe contre les côtes, extension complète du coude.',
+    setup:'Buste légèrement penché, épaules basses, coudes serrés.',
+    execution:'Tends les bras, écarte la corde (squeeze 1 s), remonte à 90°.',
+    mistakes:'Avancer les coudes.' },
+  { id:'arm_overhead_tri', fdbSlug:'Cable_Rope_Overhead_Triceps_Extension', gifQuery:'cable overhead triceps extension', gymfitQuery:'overhead tricep extension', name:'Extension triceps nuque poulie', muscle:'Triceps', secondary:[], equip:'poulie', pattern:'iso_arm',
+    proCue:'Coudes pointés vers le plafond pour étirer au maximum le chef long du triceps.',
+    jointPath:'Extension du coude au-dessus de la tête.',
+    setup:'Dos à la poulie, corde tenue derrière la nuque.',
+    execution:'Tends les bras devant/haut, reviens profondément derrière la tête.',
+    mistakes:'Écarter excessivement les coudes.' },
+
+  { id:'calf_press', fdbSlug:'Calf_Press_On_The_Leg_Press_Machine', gifQuery:'sled calf press', gymfitQuery:'calf press', name:'Mollets à la presse à cuisses', muscle:'Mollets', secondary:[], equip:'machine', pattern:'iso_leg',
+    proCue:'Marque 1-2 secondes de pause en bas en étirement complet pour neutraliser le rebond.',
+    jointPath:'Flexion/extension pure de cheville, genoux déverrouillés.',
+    setup:'Avant-pieds en bas du plateau.',
+    execution:'Pousse sur le gros orteil, pause 1 s haut, 2 s bas.',
+    mistakes:'Rebondir vite sans pause.' },
+  { id:'abs_cable_crunch', fdbSlug:'Cable_Crunch', gifQuery:'cable kneeling crunch', gymfitQuery:'cable crunch', name:'Crunch poulie haute à genoux', muscle:'Abdos', secondary:[], equip:'poulie', pattern:'core',
+    proCue:'Hanches immobiles au-dessus des genoux : enroule les côtes vers le pubis.',
+    jointPath:'Flexion thoraco-lombaire pure, angle de hanche fixe à 90°.',
+    setup:'À genoux, corde contre les tempes.',
+    execution:'Enroule le dos, expire à fond 1 s, remonte sous contrôle.',
+    mistakes:'Tirer avec les fléchisseurs de hanche.' }
+];
+
+/* ============================================================================
+   3. ATLAS ANATOMIQUE VECTORIEL ORGANIQUE FACE & DOS
+   ============================================================================ */
+const MUSCLE_MAP = {
+  'Pectoraux':     { p:['pec_l','pec_r'], s:['delt_ant_l','delt_ant_r','tri_back_l','tri_back_r'] },
+  'Dos':           { p:['lat_l','lat_r','trap_mid'], s:['trap_up','rear_delt_l','rear_delt_r','bi_l','bi_r'] },
+  'Quadriceps':    { p:['quad_vmo_l','quad_vmo_r','quad_rf_l','quad_rf_r','quad_vl_l','quad_vl_r'], s:['glute_l','glute_r'] },
+  'Ischios':       { p:['ham_l','ham_r'], s:['glute_l','glute_r','calf_l','calf_r'] },
+  'Fessiers':      { p:['glute_l','glute_r'], s:['ham_l','ham_r'] },
+  'Épaules':       { p:['delt_ant_l','delt_ant_r','delt_lat_l','delt_lat_r'], s:['trap_up','tri_back_l','tri_back_r'] },
+  'Arrière épaule':{ p:['rear_delt_l','rear_delt_r'], s:['trap_mid','lat_l','lat_r'] },
+  'Biceps':        { p:['bi_l','bi_r'], s:['forearm_l','forearm_r'] },
+  'Triceps':       { p:['tri_back_l','tri_back_r'], s:['delt_ant_l','delt_ant_r'] },
+  'Mollets':       { p:['calf_l','calf_r','calf_front_l','calf_front_r'], s:[] },
+  'Abdos':         { p:['abs_1','abs_2','abs_3','abs_4','obq_l','obq_r'], s:[] }
+};
+
+function renderAnatomySVG(primary, secondary = [], size = 72) {
+  const m = MUSCLE_MAP[primary] || { p: [], s: [] };
+  const pSet = new Set(m.p), sSet = new Set(m.s);
+  (secondary || []).forEach(sm => {
+    const sub = MUSCLE_MAP[sm];
+    if (sub) sub.p.forEach(id => { if (!pSet.has(id)) sSet.add(id); });
+  });
+  const f = (id) => pSet.has(id) ? '#FFB703' : (sSet.has(id) ? 'rgba(229,160,13,0.40)' : '#1E232D');
+  const st = (id) => pSet.has(id) ? '#E5A00D' : (sSet.has(id) ? 'rgba(229,160,13,0.45)' : 'rgba(255,255,255,0.07)');
+
+  return `<svg width="${size}" height="${Math.round(size * 0.84)}" viewBox="0 0 220 185" fill="none" style="pointer-events:none;">
+    <line x1="110" y1="10" x2="110" y2="175" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+    <circle cx="55" cy="21" r="8.5" fill="#181C24" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+    <path d="M48 31 L34 37 C28 40 25 48 23 62 L18 88 C17 93 21 95 24 91 L31 64 L35 92 L32 132 L34 172 C34 176 41 176 42 172 L49 130 L55 104 L61 130 L68 172 C69 176 76 176 76 172 L78 132 L75 92 L79 64 L86 91 C89 95 93 93 92 88 L87 62 C85 48 82 40 76 37 L62 31 Z" fill="#14171F" stroke="rgba(255,255,255,0.16)" stroke-width="1.1"/>
+    <path d="M47 32 L38 37 L46 40 Z" fill="${f('trap_up')}" stroke="${st('trap_up')}" stroke-width="0.6"/>
+    <path d="M63 32 L72 37 L64 40 Z" fill="${f('trap_up')}" stroke="${st('trap_up')}" stroke-width="0.6"/>
+    <path d="M36 37 C30 39 27 45 28 52 C32 51 35 46 37 40 Z" fill="${f('delt_lat_l')}" stroke="${st('delt_lat_l')}" stroke-width="0.6"/>
+    <path d="M74 37 C80 39 83 45 82 52 C78 51 75 46 73 40 Z" fill="${f('delt_lat_r')}" stroke="${st('delt_lat_r')}" stroke-width="0.6"/>
+    <path d="M38 38 C35 43 35 48 38 51 C41 47 42 42 40 38 Z" fill="${f('delt_ant_l')}" stroke="${st('delt_ant_l')}" stroke-width="0.6"/>
+    <path d="M72 38 C75 43 75 48 72 51 C69 47 68 42 70 38 Z" fill="${f('delt_ant_r')}" stroke="${st('delt_ant_r')}" stroke-width="0.6"/>
+    <path d="M41 39 L54 41 L54 55 C46 56 39 53 38 47 C38 43 39 40 41 39 Z" fill="${f('pec_l')}" stroke="${st('pec_l')}" stroke-width="0.7"/>
+    <path d="M69 39 L56 41 L56 55 C64 56 71 53 72 47 C72 43 71 40 69 39 Z" fill="${f('pec_r')}" stroke="${st('pec_r')}" stroke-width="0.7"/>
+    <path d="M29 53 C27 59 27 65 30 68 C33 65 34 58 33 53 Z" fill="${f('bi_l')}" stroke="${st('bi_l')}" stroke-width="0.6"/>
+    <path d="M81 53 C83 59 83 65 80 68 C77 65 76 58 77 53 Z" fill="${f('bi_r')}" stroke="${st('bi_r')}" stroke-width="0.6"/>
+    <path d="M26 70 L21 87 L25 88 L30 71 Z" fill="${f('forearm_l')}" stroke="${st('forearm_l')}" stroke-width="0.5"/>
+    <path d="M84 70 L89 87 L85 88 L80 71 Z" fill="${f('forearm_r')}" stroke="${st('forearm_r')}" stroke-width="0.5"/>
+    <rect x="47" y="57" width="7" height="7" rx="2" fill="${f('abs_1')}" stroke="${st('abs_1')}" stroke-width="0.5"/>
+    <rect x="56" y="57" width="7" height="7" rx="2" fill="${f('abs_2')}" stroke="${st('abs_2')}" stroke-width="0.5"/>
+    <rect x="47" y="66" width="7" height="7" rx="2" fill="${f('abs_3')}" stroke="${st('abs_3')}" stroke-width="0.5"/>
+    <rect x="56" y="66" width="7" height="7" rx="2" fill="${f('abs_4')}" stroke="${st('abs_4')}" stroke-width="0.5"/>
+    <path d="M48 75 L54 75 L54 88 L49 84 Z" fill="${f('abs_3')}" stroke="${st('abs_3')}" stroke-width="0.5"/>
+    <path d="M62 75 L56 75 L56 88 L61 84 Z" fill="${f('abs_4')}" stroke="${st('abs_4')}" stroke-width="0.5"/>
+    <path d="M39 56 L45 58 L45 82 L38 78 Z" fill="${f('obq_l')}" stroke="${st('obq_l')}" stroke-width="0.5"/>
+    <path d="M71 56 L65 58 L65 82 L72 78 Z" fill="${f('obq_r')}" stroke="${st('obq_r')}" stroke-width="0.5"/>
+    <path d="M36 92 C33 104 34 118 37 126 L41 124 L41 93 Z" fill="${f('quad_vl_l')}" stroke="${st('quad_vl_l')}" stroke-width="0.6"/>
+    <path d="M42 93 L46 95 L45 125 L41 125 Z" fill="${f('quad_rf_l')}" stroke="${st('quad_rf_l')}" stroke-width="0.6"/>
+    <path d="M47 97 L51 104 C51 116 49 124 46 126 L46 125 Z" fill="${f('quad_vmo_l')}" stroke="${st('quad_vmo_l')}" stroke-width="0.6"/>
+    <path d="M74 92 C77 104 76 118 73 126 L69 124 L69 93 Z" fill="${f('quad_vl_r')}" stroke="${st('quad_vl_r')}" stroke-width="0.6"/>
+    <path d="M68 93 L64 95 L65 125 L69 125 Z" fill="${f('quad_rf_r')}" stroke="${st('quad_rf_r')}" stroke-width="0.6"/>
+    <path d="M63 97 L59 104 C59 116 61 124 64 126 L64 125 Z" fill="${f('quad_vmo_r')}" stroke="${st('quad_vmo_r')}" stroke-width="0.6"/>
+    <path d="M35 134 C33 144 34 156 37 164 L40 164 L39 134 Z" fill="${f('calf_front_l')}" stroke="${st('calf_front_l')}" stroke-width="0.5"/>
+    <path d="M75 134 C77 144 76 156 73 164 L70 164 L71 134 Z" fill="${f('calf_front_r')}" stroke="${st('calf_front_r')}" stroke-width="0.5"/>
+    <circle cx="165" cy="21" r="8.5" fill="#181C24" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+    <path d="M158 31 L144 37 C138 40 135 48 133 62 L128 88 C127 93 131 95 134 91 L141 64 L145 92 L142 132 L144 172 C144 176 151 176 152 172 L159 130 L165 104 L171 130 L178 172 C179 176 186 176 186 172 L188 132 L185 92 L189 64 L196 91 C199 95 203 93 202 88 L197 62 C195 48 192 40 186 37 L172 31 Z" fill="#14171F" stroke="rgba(255,255,255,0.16)" stroke-width="1.1"/>
+    <path d="M159 32 L171 32 L178 42 L165 62 L152 42 Z" fill="${f('trap_mid')}" stroke="${st('trap_mid')}" stroke-width="0.7"/>
+    <path d="M145 38 C140 40 138 46 140 51 C144 50 147 45 148 40 Z" fill="${f('rear_delt_l')}" stroke="${st('rear_delt_l')}" stroke-width="0.6"/>
+    <path d="M185 38 C190 40 192 46 190 51 C186 50 183 45 182 40 Z" fill="${f('rear_delt_r')}" stroke="${st('rear_delt_r')}" stroke-width="0.6"/>
+    <path d="M149 46 L163 63 L163 82 L148 76 C146 66 146 54 149 46 Z" fill="${f('lat_l')}" stroke="${st('lat_l')}" stroke-width="0.7"/>
+    <path d="M181 46 L167 63 L167 82 L182 76 C184 66 184 54 181 46 Z" fill="${f('lat_r')}" stroke="${st('lat_r')}" stroke-width="0.7"/>
+    <path d="M138 52 C136 58 137 66 140 69 C143 65 143 58 142 52 Z" fill="${f('tri_back_l')}" stroke="${st('tri_back_l')}" stroke-width="0.6"/>
+    <path d="M192 52 C194 58 193 66 190 69 C187 65 187 58 188 52 Z" fill="${f('tri_back_r')}" stroke="${st('tri_back_r')}" stroke-width="0.6"/>
+    <path d="M146 83 C144 91 146 101 154 103 L164 101 L164 84 Z" fill="${f('glute_l')}" stroke="${st('glute_l')}" stroke-width="0.7"/>
+    <path d="M184 83 C186 91 184 101 176 103 L166 101 L166 84 Z" fill="${f('glute_r')}" stroke="${st('glute_r')}" stroke-width="0.7"/>
+    <path d="M146 104 L161 104 L159 128 L146 128 C144 120 144 111 146 104 Z" fill="${f('ham_l')}" stroke="${st('ham_l')}" stroke-width="0.7"/>
+    <path d="M184 104 L169 104 L171 128 L184 128 C186 120 186 111 184 104 Z" fill="${f('ham_r')}" stroke="${st('ham_r')}" stroke-width="0.7"/>
+    <path d="M145 133 C143 141 144 150 148 154 C152 150 153 141 151 133 Z" fill="${f('calf_l')}" stroke="${st('calf_l')}" stroke-width="0.7"/>
+    <path d="M185 133 C187 141 186 150 182 154 C178 150 177 141 179 133 Z" fill="${f('calf_r')}" stroke="${st('calf_r')}" stroke-width="0.7"/>
+  </svg>`;
+}
+
+/* ============================================================================
+   4. ÉTAT GLOBAL & STOCKAGE LOCAL
+   ============================================================================ */
+const STORAGE_KEY = 'kinetiks_final_v1';
+const GF_CACHE_KEY = 'kinetiks_gf_cache_14d';
+const GF_TTL = 14 * 24 * 60 * 60 * 1000;
+const DAYS_WEEK = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+
+let store = { activeProfileId: null, profiles: {} };
+let currentTab = 'programme';
+let selectedDayIdx = 0;
+let liveWorkout = null;
+let timerInterval = null;
+let timerEndTs = 0;
+let selectedStatsExo = 'leg_press_45';
+let weatherHydration = null;
+
+// Coach IA & Scan state
+let coachReply = '';
+let coachBusy = false;
+let pendingCoachChanges = null;
+let pendingScanData = null;
+
+// Diagnostics & GymFit Explorer state
+let workerDiagReport = '';
+let fbDiagReport = '';
+let gfSearchQuery = '';
+let gfMuscleFilter = '';
+let gfResults = [];
+let gfStatusMsg = '';
+
+// Media player state
+let mediaTimer = null;
+let mediaMode = 'photos';
+let mediaPaused = false;
+let mediaSpeed = 1;
+let mediaFrame = 0;
+let activeExo = null;
+let activeGifUrl = null;
+
+// Firebase Crew Real-time State
+let fbApp = null;
+let fbAuth = null;
+let fbDb = null;
+let fbUid = null;
+let fbConnected = false;
+let fbUnsubs = [];
+let crewMembers = [];
+let crewFeed = [];
+let crewPrograms = [];
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.profiles) store = parsed;
+    }
+  } catch {}
+  const p = getProfile();
+  if (p && Array.isArray(p.customExercises)) {
+    p.customExercises.forEach(ce => {
+      if (!EXERCISES_DB.some(e => e.id === ce.id)) EXERCISES_DB.push(ce);
+    });
+  }
+}
+
+function saveStore() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch {}
+}
+
+function getProfile() {
+  return store.activeProfileId ? store.profiles[store.activeProfileId] : null;
+}
+
+function cleanCrewId(code) {
+  const cleaned = String(code || 'FITNESS-CREW').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  return cleaned || 'FITNESS-CREW';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function copyTextFallback(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try { document.execCommand('copy'); showToast('Copié dans le presse-papiers !'); }
+  catch { showToast('Copie manuelle requise'); }
+  document.body.removeChild(ta);
+}
+
+/* ============================================================================
+   5. CLOUDFLARE WORKER CLIENT (GEMINI + GYMFIT V2 + /TEST)
+   ============================================================================ */
+function workerErrorMsg(status, fallback) {
+  if (status === 401) return 'Code Crew invalide — vérifie-le dans Profil';
+  if (status === 403) return 'Origine non autorisée : normal en aperçu local, actif sur https://noctidoc.github.io/Kinetiks/';
+  return fallback || `HTTP ${status}`;
+}
+
+async function callGeminiWorker(parts) {
+  const p = getProfile();
+  const crewCode = (p?.crewCode || '').trim();
+  const resp = await fetch(`${WORKER_URL}/gemini`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Crew-Code': crewCode },
+    body: JSON.stringify({ model: 'gemini-3.8-flash', payload: { contents: [{ parts }] } })
+  });
+  if (resp.status === 401 || resp.status === 403) throw new Error(workerErrorMsg(resp.status));
+  const usedModel = resp.headers.get('X-Gemini-Model') || 'gemini-3.8-flash';
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} (${usedModel}) : ${data?.error?.message || data?.error || 'Erreur Worker'}`);
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error(`Réponse vide (${usedModel})`);
+  return { text, model: usedModel };
+}
+
+async function testWorkerDiag() {
+  const p = getProfile();
+  const crewCode = (p?.crewCode || '').trim();
+  const resp = await fetch(`${WORKER_URL}/test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Crew-Code': crewCode }
+  });
+  if (resp.status === 401 || resp.status === 403) throw new Error(workerErrorMsg(resp.status));
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || `HTTP ${resp.status}`);
+  return data;
+}
+
+const GymFitAPI = (() => {
+  const loadCache = () => { try { return JSON.parse(localStorage.getItem(GF_CACHE_KEY) || '{}'); } catch { return {}; } };
+  const saveCache = (c) => { try { localStorage.setItem(GF_CACHE_KEY, JSON.stringify(c)); } catch {} };
+
+  async function get(subPath, cacheKey) {
+    const cache = loadCache();
+    const now = Date.now();
+    if (cacheKey && cache[cacheKey] && cache[cacheKey].exp > now) {
+      return { data: cache[cacheKey].data, source: 'Cache local 14j' };
+    }
+    const p = getProfile();
+    const crewCode = (p?.crewCode || '').trim();
+    try {
+      const resp = await fetch(`${WORKER_URL}/gymfit${subPath}`, {
+        method: 'GET',
+        headers: { 'X-Crew-Code': crewCode, 'Accept': 'application/json, image/svg+xml, text/plain' }
+      });
+      if (resp.status === 401 || resp.status === 403) {
+        return { data: null, error: workerErrorMsg(resp.status) };
+      }
+      if (!resp.ok) return { data: null, error: `HTTP ${resp.status}` };
+      const xCache = (resp.headers.get('X-Cache') || 'MISS').toUpperCase();
+      const ct = resp.headers.get('content-type') || '';
+      const payload = (ct.includes('svg') || ct.includes('text/plain')) ? await resp.text() : await resp.json();
+      if (cacheKey) {
+        cache[cacheKey] = { data: payload, exp: now + GF_TTL };
+        saveCache(cache);
+      }
+      return { data: payload, source: xCache === 'HIT' ? 'Cloudflare HIT' : 'GymFit Live' };
+    } catch (err) {
+      return { data: null, error: err.message || 'Erreur réseau' };
+    }
+  }
+
+  async function search(q, limit = 15) {
+    const clean = (q || '').trim().toLowerCase();
+    if (clean.length < 2) return { items: [] };
+    const res = await get(`/exercises/search?q=${encodeURIComponent(clean)}&limit=${limit}`, `s_${clean}_${limit}`);
+    const list = Array.isArray(res.data) ? res.data : (res.data?.exercises || res.data?.data || []);
+    return { items: Array.isArray(list) ? list : [], source: res.source, error: res.error };
+  }
+
+  async function heatmap(remoteId) {
+    if (!remoteId) return null;
+    const res = await get(`/exercises/${encodeURIComponent(remoteId)}/heatmap?target=E5A00D&secondary=8A6208`, `hm_${remoteId}`);
+    const svg = typeof res.data === 'string' ? res.data : res.data?.svg;
+    return (svg && svg.includes('<svg')) ? { svg, source: res.source } : null;
+  }
+
+  return { search, heatmap };
+})();
+
+function normalizeGymFitItem(item) {
+  const rid = String(item.id || item.slug || item.name || Date.now());
+  const rawM = String(item.target || item.muscle || item.bodyPart || item.primaryMuscles?.[0] || 'Dos').toLowerCase();
+  const map = {
+    chest:'Pectoraux', pectorals:'Pectoraux', back:'Dos', lats:'Dos',
+    shoulders:'Épaules', delts:'Épaules', quadriceps:'Quadriceps', quads:'Quadriceps',
+    hamstrings:'Ischios', glutes:'Fessiers', biceps:'Biceps', triceps:'Triceps',
+    calves:'Mollets', abs:'Abdos', core:'Abdos'
+  };
+  return {
+    id: 'gf_' + rid.replace(/[^a-zA-Z0-9_]/g, '_'),
+    remoteId: rid,
+    name: item.name || 'Exercice GymFit',
+    muscle: map[rawM] || 'Dos',
+    secondary: Array.isArray(item.secondaryMuscles) ? item.secondaryMuscles.slice(0, 2) : [],
+    equip: item.equipment || 'machine',
+    pattern: 'press_h',
+    gifQuery: item.name || '',
+    gymfitQuery: item.name || '',
+    proCue: 'Contrôle la descente sur 3 secondes et marque 1 seconde de contraction maximale.',
+    jointPath: 'Garde les articulations alignées dans le plan naturel du mouvement.',
+    setup: Array.isArray(item.instructions) && item.instructions[0] ? item.instructions[0] : 'Installe-toi de manière stable avant de lancer la série.',
+    execution: Array.isArray(item.instructions) && item.instructions.length > 1 ? item.instructions.slice(1).join(' ') : 'Exécute toute l’amplitude sans élan.',
+    mistakes: 'Prendre trop lourd au détriment du contrôle.'
+  };
+}
+
+/* ============================================================================
+   6. FIREBASE TEMPS RÉEL (PROJET `kinetiks-crew`)
+   ============================================================================ */
+function initFirebase() {
+  try {
+    if (typeof firebase === 'undefined') return;
+    if (!firebase.apps.length) fbApp = firebase.initializeApp(firebaseConfig);
+    else fbApp = firebase.app();
+    fbAuth = firebase.auth();
+    fbDb = firebase.firestore();
+
+    fbAuth.onAuthStateChanged((user) => {
+      if (user) {
+        fbUid = user.uid;
+        fbConnected = true;
+        subscribeCrewListeners();
+        pushMemberState();
+        updateHeaderLiveCount();
+        if (currentTab === 'crew') render();
+      }
+    });
+
+    fbAuth.signInAnonymously().catch(() => {
+      fbConnected = false;
+    });
+  } catch {
+    fbConnected = false;
+  }
+}
+
+function stopCrewListeners() {
+  fbUnsubs.forEach(fn => { try { fn(); } catch {} });
+  fbUnsubs = [];
+}
+
+function subscribeCrewListeners() {
+  stopCrewListeners();
+  const p = getProfile();
+  if (!fbDb || !fbConnected || !p) return;
+  const crewId = cleanCrewId(p.crewCode);
+
+  try {
+    const u1 = fbDb.collection('crews').doc(crewId).collection('members')
+      .onSnapshot((snap) => {
+        crewMembers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+        updateHeaderLiveCount();
+        if (currentTab === 'crew') render();
+      }, () => {});
+
+    const u2 = fbDb.collection('crews').doc(crewId).collection('feed')
+      .orderBy('createdAt', 'desc').limit(30)
+      .onSnapshot((snap) => {
+        crewFeed = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (currentTab === 'crew') render();
+      }, () => {});
+
+    const u3 = fbDb.collection('crews').doc(crewId).collection('programs')
+      .orderBy('createdAt', 'desc').limit(15)
+      .onSnapshot((snap) => {
+        crewPrograms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (currentTab === 'crew') render();
+      }, () => {});
+
+    fbUnsubs = [u1, u2, u3];
+  } catch {}
+}
+
+function updateHeaderLiveCount() {
+  const el = document.getElementById('headerLiveCount');
+  if (!el) return;
+  const count = crewMembers.filter(m => m.inGym).length;
+  el.textContent = String(count);
+}
+
+async function pushMemberState() {
+  const p = getProfile();
+  if (!fbDb || !fbUid || !p) return;
+  const crewId = cleanCrewId(p.crewCode);
+  const initials = (p.name || 'AK').trim().slice(0, 2).toUpperCase();
+  const weekPlan = p.weekPlan || { Lun:'', Mar:'', Mer:'', Jeu:'', Ven:'', Sam:'', Dim:'' };
+  try {
+    await fbDb.collection('crews').doc(crewId).collection('members').doc(fbUid).set({
+      name: p.name || 'Athlète',
+      avatarInitials: initials,
+      inGym: Boolean(p.inGym),
+      gymLabel: p.gymLabel || '',
+      updatedAt: Date.now(),
+      streak: (p.workoutLogs || []).length,
+      sessionsCount: (p.workoutLogs || []).length,
+      lastWeight: Number(p.weight) || 0,
+      weekPlan
+    }, { merge: true });
+  } catch {}
+}
+
+async function publishCrewFeed(type, text, photoDataUrl = '') {
+  const p = getProfile();
+  if (!p) return;
+  const post = {
+    uid: fbUid || p.id,
+    author: p.name || 'Athlète',
+    type,
+    text,
+    photoDataUrl,
+    createdAt: Date.now(),
+    reactions: { fire: [], muscle: [], clap: [] }
+  };
+  if (fbDb && fbConnected && fbUid) {
+    const crewId = cleanCrewId(p.crewCode);
+    await fbDb.collection('crews').doc(crewId).collection('feed').add(post);
+  } else {
+    crewFeed.unshift({ id: 'local_' + Date.now(), ...post });
+    render();
+  }
+}
+
+async function publishCrewProgram() {
+  const p = getProfile();
+  if (!p || !p.program) return;
+  const doc = {
+    uid: fbUid || p.id,
+    author: p.name || 'Athlète',
+    title: `${p.style || 'Hypertrophie'} · ${p.freq}j/sem`,
+    summary: p.program.days.map(d => `${d.code} ${d.title}`).join(' · '),
+    days: p.program.days,
+    createdAt: Date.now()
+  };
+  if (fbDb && fbConnected && fbUid) {
+    const crewId = cleanCrewId(p.crewCode);
+    await fbDb.collection('crews').doc(crewId).collection('programs').add(doc);
+    showToast('Programme partagé au Crew !');
+  } else {
+    crewPrograms.unshift({ id: 'local_p_' + Date.now(), ...doc });
+    showToast('Programme partagé (mode local)');
+    render();
+  }
+}
+
+async function toggleCrewReaction(postId, emoji) {
+  const p = getProfile();
+  const me = fbUid || p?.id || 'me';
+  const post = crewFeed.find(x => x.id === postId);
+  if (!post) return;
+  const arr = Array.isArray(post.reactions?.[emoji]) ? [...post.reactions[emoji]] : [];
+  const idx = arr.indexOf(me);
+  if (idx >= 0) arr.splice(idx, 1);
+  else arr.push(me);
+
+  if (fbDb && fbConnected && fbUid && !postId.startsWith('local_')) {
+    const crewId = cleanCrewId(p.crewCode);
+    await fbDb.collection('crews').doc(crewId).collection('feed').doc(postId).update({
+      [`reactions.${emoji}`]: arr
+    }).catch(() => {});
+  } else {
+    post.reactions = post.reactions || { fire:[], muscle:[], clap:[] };
+    post.reactions[emoji] = arr;
+    render();
+  }
+}
+
+/* ============================================================================
+   7. BIOMÉTRIE CLINIQUE (FFMI ANTI-IMC + MACROS) & PROGRAMMATION
+   ============================================================================ */
+function computeBiometrics(p) {
+  const w = Number(p.weight) || 78;
+  const hCm = Number(p.height) || 178;
+  const hM = hCm / 100;
+  const bf = Number(p.bf) || null;
+  const imc = w / (hM * hM);
+  const leanMass = bf ? w * (1 - bf / 100) : null;
+  const ffmi = leanMass ? (leanMass / (hM * hM)) + 6.1 * (1.8 - hM) : null;
+  const targetBf = p.sex === 'F' ? 21 : 14;
+  const targetWeight = leanMass
+    ? Math.round((leanMass / (1 - targetBf / 100)) * 10) / 10
+    : Math.round(23.5 * hM * hM * 10) / 10;
+
+  const bmr = leanMass
+    ? Math.round(370 + 21.6 * leanMass)
+    : Math.round(10 * w + 6.25 * hCm - 5 * (Number(p.age) || 28) + (p.sex === 'F' ? -161 : 5));
+  const tdee = Math.round(bmr * (p.freq >= 5 ? 1.62 : (p.freq >= 4 ? 1.5 : 1.38)));
+  const targetKcal = p.style === 'perte_gras' ? Math.max(bmr, tdee - 450) : (['hypertrophie','force'].includes(p.style) ? tdee + 150 : tdee);
+  const refMass = leanMass || Math.min(w, targetWeight);
+  const protG = Math.round(refMass * 2.05);
+  const fatG = Math.round(refMass * 0.8);
+  const carbG = Math.max(80, Math.round((targetKcal - protG * 4 - fatG * 9) / 4));
+
+  let antiImcNote = '';
+  if (ffmi && ffmi >= 21 && imc >= 26) {
+    antiImcNote = `<strong>Alerte clinique anti-IMC :</strong> Ton IMC brut (${imc.toFixed(1)}) est biaisé par ta masse musculaire (FFMI normalisé <strong>${ffmi.toFixed(1)}</strong> · ${leanMass.toFixed(1)} kg maigre). Poids cible athlétique à ${targetBf}% MG : <strong>${targetWeight} kg</strong>.`;
+  }
+  return { w, hCm, bf, imc, leanMass, ffmi, targetWeight, targetBf, bmr, tdee, targetKcal, protG, fatG, carbG, antiImcNote };
+}
+
+const LOAD_METHODS = {
+  double: 'Double Progression',
+  rpt: 'Pyramidal Inversé (RPT)',
+  top_backoff: 'Top Set + Back-off',
+  ascending: 'Pyramidal Montant',
+  myoreps: 'Myo-Reps / Rest-Pause'
+};
+
+function computeSetScheme(sets, repsStr, topW, method) {
+  const w = Number(topW) || 0, n = Math.max(1, Number(sets) || 3);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    let sw = w;
+    if (w > 0) {
+      if (method === 'rpt') sw = Math.round((w * (i === 0 ? 1 : (i === 1 ? 0.9 : 0.82))) / 2.5) * 2.5;
+      else if (method === 'top_backoff') sw = i === 0 ? w : Math.round((w * 0.85) / 2.5) * 2.5;
+      else if (method === 'ascending') sw = Math.round((w * (n === 1 ? 1 : 0.8 + 0.2 * (i / (n - 1)))) / 2.5) * 2.5;
+    }
+    out.push({ set: i + 1, weight: sw, reps: repsStr || '8-12' });
+  }
+  return out;
+}
+
+function estimateWeight(exoId, bw, level) {
+  const b = Number(bw) || 75;
+  const m = level === 'debutant' ? 0.65 : (level === 'avance' ? 1.25 : 0.95);
+  if (exoId.includes('press_45')) return Math.round((b * 1.4 * m) / 5) * 5;
+  if (exoId.includes('hack_squat')) return Math.round((b * 0.9 * m) / 5) * 5;
+  if (exoId.includes('bench') || exoId.includes('conv_machine') || exoId.includes('lat_pulldown')) return Math.round((b * 0.65 * m) / 2.5) * 2.5;
+  if (exoId.includes('incline_db') || exoId.includes('ohp_db')) return Math.round((b * 0.24 * m) / 2) * 2;
+  if (['pec_dips','pec_pushups','back_pullups'].includes(exoId)) return 0;
+  return Math.round((b * 0.25 * m) / 2.5) * 2.5;
+}
+
+function generateAutoProgram(p) {
+  const freq = Math.min(5, Math.max(3, Number(p.freq) || 4));
+  const style = p.style || 'hypertrophie';
+  const inj = new Set(p.injuries || []);
+  const pick = (ids) => {
+    for (const id of ids) {
+      if (inj.has('lombaires') && id === 'ham_rdl_db') continue;
+      if (inj.has('epaules') && ['pec_bench_bar','pec_dips'].includes(id)) continue;
+      if (inj.has('genoux') && id === 'leg_hack_squat') continue;
+      return id;
+    }
+    return ids[0];
+  };
+  const baseSets = style === 'force' ? 4 : 3;
+  const baseReps = style === 'force' ? '4-6' : (style === 'perte_gras' ? '12-15' : '8-12');
+  const mainMethod = style === 'force' ? 'ascending' : (style === 'powerbuilding' ? 'rpt' : 'double');
+  const item = (ids, s, r, m) => {
+    const exoId = pick(ids);
+    return { exoId, sets: s || baseSets, reps: r || baseReps, weight: estimateWeight(exoId, p.weight, p.level), method: m || mainMethod };
+  };
+
+  const days = [];
+  if (freq === 3) {
+    days.push(
+      { code:'S1', title:'Full Body A', focus:'Quad, Pecs, Dos', exercises:[item(['leg_press_45','leg_goblet'],4), item(['pec_incline_db','pec_conv_machine'],4), item(['back_lat_pulldown','back_pullups'],4), item(['sh_lat_raise_db']), item(['arm_incline_curl']), item(['abs_cable_crunch'])] },
+      { code:'S2', title:'Full Body B', focus:'Ischios, Poussée, Tirage', exercises:[item(['ham_seated_curl','ham_rdl_db'],4), item(['pec_conv_machine','pec_bench_bar'],4), item(['back_chest_row','back_seated_cable'],4), item(['sh_face_pull']), item(['arm_triceps_pushdown']), item(['calf_press'])] },
+      { code:'S3', title:'Full Body C', focus:'Fessiers, Épaules, Bras', exercises:[item(['glute_hip_thrust','leg_bulgarian'],4), item(['sh_ohp_db','sh_lat_raise_db'],4), item(['back_one_arm_row','back_straight_arm'],4), item(['pec_cable_fly']), item(['arm_hammer_curl']), item(['arm_overhead_tri'])] }
+    );
+  } else if (freq === 4) {
+    days.push(
+      { code:'S1', title:'Jambes & Gainage', focus:'Quadriceps, Ischios, Mollets', exercises:[item(['ham_seated_curl','ham_rdl_db'],4), item(['leg_press_45','leg_hack_squat'],4), item(['leg_extension']), item(['glute_hip_thrust']), item(['calf_press']), item(['abs_cable_crunch'])] },
+      { code:'S2', title:'Poussée Haut', focus:'Pectoraux, Épaules, Triceps', exercises:[item(['pec_incline_db'],4), item(['pec_conv_machine','pec_bench_bar']), item(['sh_ohp_db']), item(['sh_lat_raise_db'],3,'12-15','myoreps'), item(['pec_cable_fly']), item(['arm_triceps_pushdown'])] },
+      { code:'S3', title:'Tirage Dos & Biceps', focus:'Largeur, Épaisseur, Biceps', exercises:[item(['back_lat_pulldown','back_pullups'],4), item(['back_chest_row'],4), item(['back_seated_cable']), item(['sh_face_pull'],3,'12-15'), item(['arm_incline_curl']), item(['arm_hammer_curl'])] },
+      { code:'S4', title:'Rappel Haut & Unilatéral', focus:'Épaules, Bras, Jambes', exercises:[item(['leg_bulgarian']), item(['sh_rear_fly']), item(['back_straight_arm']), item(['pec_dips','pec_pushups']), item(['arm_overhead_tri']), item(['abs_cable_crunch'])] }
+    );
+  } else {
+    days.push(
+      { code:'S1', title:'Push', focus:'Pectoraux, Épaules, Triceps', exercises:[item(['pec_incline_db'],4), item(['pec_conv_machine']), item(['sh_ohp_db']), item(['sh_lat_raise_db']), item(['arm_triceps_pushdown'])] },
+      { code:'S2', title:'Pull', focus:'Dos, Arrière épaule, Biceps', exercises:[item(['back_lat_pulldown'],4), item(['back_chest_row'],4), item(['back_seated_cable']), item(['sh_face_pull']), item(['arm_incline_curl'])] },
+      { code:'S3', title:'Legs', focus:'Quadriceps, Ischios, Mollets', exercises:[item(['ham_seated_curl'],4), item(['leg_press_45'],4), item(['leg_extension']), item(['glute_hip_thrust']), item(['calf_press'])] },
+      { code:'S4', title:'Upper', focus:'Volume Haut', exercises:[item(['pec_bench_bar','pec_conv_machine']), item(['back_one_arm_row']), item(['sh_lat_raise_db']), item(['arm_hammer_curl']), item(['arm_overhead_tri'])] },
+      { code:'S5', title:'Lower & Core', focus:'Chaîne postérieure & Abdos', exercises:[item(['ham_rdl_db','ham_seated_curl']), item(['leg_hack_squat','leg_bulgarian']), item(['glute_hip_thrust']), item(['calf_press']), item(['abs_cable_crunch'])] }
+    );
+  }
+  return { days };
+}
+
+/* ============================================================================
+   8. COACH IA GEMINI (VIA WORKER /gemini) & LECTEUR 3 MODES
+   ============================================================================ */
+async function askCoachIA(customPrompt) {
+  const p = getProfile();
+  const inp = document.getElementById('coachInput');
+  const q = (customPrompt || inp?.value || '').trim();
+  if (!q || coachBusy) return;
+
+  coachBusy = true;
+  pendingCoachChanges = null;
+  coachReply = 'Consultation du Coach IA via Cloudflare Worker...';
+  render();
+
+  const bio = computeBiometrics(p);
+  const day = p.program.days[selectedDayIdx];
+  const dayDesc = day.exercises.map((x, i) => `${i}:${x.exoId}(${x.sets}x${x.reps}@${x.weight}kg)`).join(', ');
+  const catDesc = EXERCISES_DB.map(e => `${e.id}:${e.name}`).join(', ');
+  const prompt = `Tu es le coach Kinetiks. Profil: ${p.name}, ${bio.w}kg, ${bio.hCm}cm, ${p.freq}j/sem, ${p.style}. Séance ${day.code} (${day.title}): ${dayDesc}. Catalogue valide: ${catDesc}. Réponds en français de façon concise. Si tu proposes de modifier la séance, ajoute à la fin un JSON strict entre <<<ACT>>> et <<<END>>>: {"replace":[{"index":0,"exoId":"id_valide","sets":3,"reps":"8-12","weight":50}],"add":[],"removeIndices":[]}. Demande: ${q}`;
+
+  try {
+    const res = await callGeminiWorker([{ text: prompt }]);
+    const m = res.text.match(/<<<ACT>>>([\s\S]*?)<<<END>>>/);
+    coachReply = `<div class="mono" style="font-size:10px;color:var(--green);margin-bottom:4px;">Modèle : ${res.model}</div>` + res.text.replace(/<<<ACT>>>[\s\S]*?<<<END>>>/g, '').trim();
+    if (m) {
+      try {
+        const act = JSON.parse(m[1].trim());
+        const changes = [];
+        (act.replace || []).forEach(r => {
+          const oldEx = day.exercises[r.index] ? EXERCISES_DB.find(e => e.id === day.exercises[r.index].exoId) : null;
+          const newEx = EXERCISES_DB.find(e => e.id === r.exoId);
+          if (oldEx && newEx) changes.push({ type:'replace', label:`${oldEx.name} → ${newEx.name} (${r.sets||3}×${r.reps||'8-12'})`, payload:r });
+        });
+        (act.add || []).forEach(a => {
+          const newEx = EXERCISES_DB.find(e => e.id === a.exoId);
+          if (newEx) changes.push({ type:'add', label:`+ Ajouter ${newEx.name}`, payload:a });
+        });
+        (act.removeIndices || []).forEach(idx => {
+          const oldEx = day.exercises[idx] ? EXERCISES_DB.find(e => e.id === day.exercises[idx].exoId) : null;
+          if (oldEx) changes.push({ type:'remove', label:`Supprimer ${oldEx.name}`, payload:idx });
+        });
+        if (changes.length) pendingCoachChanges = changes;
+      } catch {}
+    }
+  } catch (err) {
+    coachReply = `<span style="color:var(--red);">${err.message}</span>`;
+  } finally {
+    coachBusy = false;
+    render();
+  }
+}
+
+function renderSchemaSVG(pattern, progress) {
+  const p = 0.5 - 0.5 * Math.cos(progress * Math.PI * 2);
+  const lbl = progress < 0.5 ? 'CONCENTRIQUE' : 'EXCENTRIQUE (3s)';
+  const col = progress < 0.5 ? '#E5A00D' : '#34D399';
+  let fig = '';
+  if (pattern === 'press_h' || pattern === 'fly') {
+    const by = 90 - p * 44;
+    fig = `<rect x="40" y="114" width="160" height="10" rx="4" fill="#2A303C"/><circle cx="56" cy="100" r="10" fill="#98A0AE"/><line x1="66" y1="104" x2="152" y2="104" stroke="#98A0AE" stroke-width="9" stroke-linecap="round"/><polyline points="90,102 ${64+p*14},${by+18} 96,${by}" fill="none" stroke="#E5A00D" stroke-width="7" stroke-linecap="round"/><circle cx="96" cy="${by}" r="9" fill="#F4F5F7" stroke="#E5A00D" stroke-width="3"/>`;
+  } else if (pattern === 'pull_v' || pattern === 'pull_h') {
+    const by = 32 + p * 52;
+    fig = `<rect x="82" y="126" width="76" height="8" rx="4" fill="#2A303C"/><circle cx="120" cy="68" r="10" fill="#98A0AE"/><line x1="120" y1="79" x2="120" y2="124" stroke="#98A0AE" stroke-width="10" stroke-linecap="round"/><polyline points="102,86 84,${52+p*52} 100,${by}" fill="none" stroke="#E5A00D" stroke-width="6.5" stroke-linecap="round"/><polyline points="138,86 156,${52+p*52} 140,${by}" fill="none" stroke="#E5A00D" stroke-width="6.5" stroke-linecap="round"/><line x1="80" y1="${by}" x2="160" y2="${by}" stroke="#F4F5F7" stroke-width="5"/>`;
+  } else if (pattern === 'squat' || pattern === 'hinge') {
+    const hy = 78 + p * 38, hx = 114 - p * 18;
+    fig = `<line x1="48" y1="148" x2="192" y2="148" stroke="#2A303C" stroke-width="4"/><circle cx="${hx+12}" cy="${hy-36}" r="10" fill="#98A0AE"/><line x1="${hx+10}" y1="${hy-24}" x2="${hx}" y2="${hy}" stroke="#98A0AE" stroke-width="9" stroke-linecap="round"/><polyline points="${hx},${hy} ${126+p*12},116 118,146" fill="none" stroke="#E5A00D" stroke-width="8" stroke-linecap="round"/>`;
+  } else {
+    const wy = 102 - p * 50, wx = 124 + (1 - p) * 18;
+    fig = `<circle cx="106" cy="42" r="10" fill="#98A0AE"/><line x1="106" y1="53" x2="106" y2="112" stroke="#98A0AE" stroke-width="10" stroke-linecap="round"/><polyline points="106,62 108,98 ${wx},${wy}" fill="none" stroke="#E5A00D" stroke-width="7" stroke-linecap="round"/><circle cx="${wx}" cy="${wy}" r="8" fill="#F4F5F7" stroke="#E5A00D" stroke-width="2.5"/>`;
+  }
+  return `<div class="media-stage"><span class="media-badge" style="color:${col};">${lbl}</span><svg width="240" height="165" viewBox="0 0 240 165">${fig}</svg><span class="media-step-badge">Schéma hors-ligne</span></div>`;
+}
+
+async function fetchGifUrl(query) {
+  const k = `oss_gif_${query.toLowerCase()}`;
+  try { const c = localStorage.getItem(k); if (c) return c === 'NONE' ? null : c; } catch {}
+  try {
+    const r = await fetch(`${OPEN_SOURCE.gifSearch}?q=${encodeURIComponent(query)}&limit=1`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const list = Array.isArray(j?.data) ? j.data : (Array.isArray(j) ? j : []);
+    const u = list[0]?.gifUrl || list[0]?.gif || null;
+    try { localStorage.setItem(k, u || 'NONE'); } catch {}
+    return u;
+  } catch { return null; }
+}
+
+function openExerciseSheet(exoId) {
+  const ex = EXERCISES_DB.find(e => e.id === exoId);
+  if (!ex) return;
+  activeExo = ex;
+  activeGifUrl = null;
+  mediaPaused = false;
+  mediaSpeed = 1;
+  mediaFrame = 0;
+  mediaMode = ex.fdbSlug ? 'photos' : 'schema';
+  if (mediaTimer) clearInterval(mediaTimer);
+
+  openSheet(`
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+      <div class="exo-thumb" style="width:74px;height:62px;">${renderAnatomySVG(ex.muscle, ex.secondary, 68)}</div>
+      <div style="min-width:0;">
+        <h3 style="margin:0 0 4px;font-size:17px;">${ex.name}</h3>
+        <div class="tag-row"><span class="tag tag-accent">${ex.muscle}</span>${(ex.secondary || []).map(s => `<span class="tag">${s}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div id="mediaPlayerBox"></div>
+    <div class="pro-cue-box">
+      <div class="label-xs" style="color:var(--accent);margin-bottom:4px;">⚡ ASTUCE PRO & SENSATION MUSCULAIRE</div>
+      <div style="font-size:13px;color:var(--text);margin-bottom:8px;">${ex.proCue}</div>
+      <div class="label-xs" style="color:var(--green);margin-bottom:3px;">🎯 TRAJECTOIRE ARTICULAIRE</div>
+      <div style="font-size:12px;color:var(--text-2);">${ex.jointPath}</div>
+    </div>
+    <div class="card" style="padding:12px;margin-bottom:10px;background:#090A0C;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span class="label-xs" style="color:var(--accent);margin:0;">ANATOMIE FACE & DOS</span>
+        <span id="gfStatus" class="mono" style="font-size:10px;color:var(--text-2);">Atlas HD local</span>
+      </div>
+      <div id="gfSvgBox" style="display:flex;align-items:center;justify-content:center;padding:4px 0;">${renderAnatomySVG(ex.muscle, ex.secondary, 210)}</div>
+    </div>
+    <div class="card" style="padding:12px;margin-bottom:8px;"><div class="label-xs" style="color:var(--accent);">1. Installation</div><div style="font-size:13px;">${ex.setup}</div></div>
+    <div class="card" style="padding:12px;margin-bottom:8px;"><div class="label-xs" style="color:var(--accent);">2. Exécution</div><div style="font-size:13px;">${ex.execution}</div></div>
+    <div class="card" style="padding:12px;margin-bottom:0;"><div class="label-xs" style="color:var(--red);">3. Erreurs à éviter</div><div style="font-size:12px;color:var(--text-2);">${ex.mistakes}</div></div>
+  `);
+
+  startMediaLoop();
+  hydrateMediaAndGymFit(ex);
+}
+
+async function hydrateMediaAndGymFit(ex) {
+  const gif = await fetchGifUrl(ex.gifQuery || ex.name);
+  if (gif && activeExo?.id === ex.id) {
+    activeGifUrl = gif;
+    mediaMode = 'gif';
+    renderMediaBox(0);
+  }
+  const st = document.getElementById('gfStatus');
+  const box = document.getElementById('gfSvgBox');
+  if (!st || !box) return;
+  st.textContent = 'GymFit v2...';
+  let rid = ex.remoteId || null;
+  if (!rid) {
+    const sr = await GymFitAPI.search(ex.gymfitQuery || ex.name, 1);
+    rid = sr.items[0]?.id || sr.items[0]?.slug || null;
+  }
+  if (rid) {
+    const hm = await GymFitAPI.heatmap(rid);
+    if (hm && hm.svg && activeExo?.id === ex.id) {
+      box.innerHTML = hm.svg;
+      st.textContent = hm.source || 'GymFit Live';
+      return;
+    }
+  }
+  st.textContent = 'Atlas HD local';
+}
+
+function startMediaLoop() {
+  if (mediaTimer) clearInterval(mediaTimer);
+  let tick = 0;
+  renderMediaBox(0);
+  mediaTimer = setInterval(() => {
+    if (!document.getElementById('mediaPlayerBox')) { clearInterval(mediaTimer); return; }
+    if (mediaPaused) return;
+    if (mediaMode === 'photos') { mediaFrame = mediaFrame === 0 ? 1 : 0; renderMediaBox(0); }
+    else if (mediaMode === 'schema') { tick = (tick + 0.04 * mediaSpeed) % 1; renderMediaBox(tick); }
+  }, mediaMode === 'photos' ? Math.round(1100 / mediaSpeed) : 80);
+}
+
+function renderMediaBox(prog = 0) {
+  const box = document.getElementById('mediaPlayerBox');
+  if (!box || !activeExo) return;
+  let stage = '';
+  if (mediaMode === 'gif' && activeGifUrl) {
+    stage = `<div class="media-stage" style="background:#FFF;"><span class="media-badge">GIF · EXERCISEDB</span><img src="${activeGifUrl}" alt="${activeExo.name}"><span class="media-step-badge">Boucle</span></div>`;
+  } else if (mediaMode === 'photos' && activeExo.fdbSlug) {
+    const url = `${OPEN_SOURCE.fdbCdn}/${activeExo.fdbSlug}/${mediaFrame}.jpg`;
+    stage = `<div class="media-stage"><span class="media-badge">PHOTOS RÉELLES</span><img src="${url}" alt="${activeExo.name}"><span class="media-step-badge">${mediaFrame === 0 ? '1/2 · DÉPART' : '2/2 · CONTRACTION'}</span></div>`;
+  } else {
+    stage = renderSchemaSVG(activeExo.pattern, prog);
+  }
+  box.innerHTML = `${stage}
+    <div style="display:flex;gap:6px;margin-bottom:12px;">
+      ${activeGifUrl ? `<button type="button" class="btn-secondary" style="flex:1;padding:7px;font-size:11px;${mediaMode==='gif'?'border-color:var(--accent);color:var(--accent);':''}" data-action="media-mode" data-mode="gif">GIF</button>` : ''}
+      ${activeExo.fdbSlug ? `<button type="button" class="btn-secondary" style="flex:1;padding:7px;font-size:11px;${mediaMode==='photos'?'border-color:var(--accent);color:var(--accent);':''}" data-action="media-mode" data-mode="photos">Photos 1/2</button>` : ''}
+      <button type="button" class="btn-secondary" style="flex:1;padding:7px;font-size:11px;${mediaMode==='schema'?'border-color:var(--accent);color:var(--accent);':''}" data-action="media-mode" data-mode="schema">Schéma</button>
+      ${mediaMode !== 'gif' ? `
+        <button type="button" class="btn-secondary" style="padding:7px 9px;font-size:11px;" data-action="media-pause">${mediaPaused ? '▶' : '⏸'}</button>
+        <button type="button" class="btn-secondary" style="padding:7px 9px;font-size:11px;" data-action="media-step">⏭</button>
+        <button type="button" class="btn-secondary" style="padding:7px 9px;font-size:11px;" data-action="media-speed">${mediaSpeed}×</button>
+      ` : ''}
+    </div>`;
+}
+
+/* ============================================================================
+   9. RENDU DES 6 ONGLETS
+   ============================================================================ */
+function render(forceOnboarding = false) {
+  const ob = document.getElementById('onboarding');
+  const app = document.getElementById('app');
+  if (forceOnboarding) { ob.classList.add('open'); return; }
+
+  const p = getProfile();
+  if (!p) { ob.classList.add('open'); return; }
+  ob.classList.remove('open');
+  document.getElementById('headerProfileBtn').textContent = p.name || 'Profil';
+
+  if (!p.program || !p.program.days?.length) { p.program = generateAutoProgram(p); saveStore(); }
+  if (selectedDayIdx >= p.program.days.length) selectedDayIdx = 0;
+
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === currentTab));
+
+  if (currentTab === 'programme') app.innerHTML = renderProgrammeTab(p);
+  else if (currentTab === 'seance') app.innerHTML = renderSeanceTab(p);
+  else if (currentTab === 'crew') app.innerHTML = renderCrewTab(p);
+  else if (currentTab === 'stats') app.innerHTML = renderStatsTab(p);
+  else if (currentTab === 'scan') app.innerHTML = renderScanTab(p);
+  else if (currentTab === 'profil') app.innerHTML = renderProfilTab(p);
+}
+
+function renderProgrammeTab(p) {
+  const bio = computeBiometrics(p);
+  const day = p.program.days[selectedDayIdx];
+  const totalSets = day.exercises.reduce((a, x) => a + (Number(x.sets) || 0), 0);
+
+  return `
+    <h1 class="section-title">Programme & Coach IA</h1>
+    <p class="section-sub">${p.name} · ${p.freq}j/sem (${p.style}) · Cible ${bio.targetKcal} kcal/j</p>
+
+    <div class="rationale-box">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-secondary" style="font-size:12px;padding:7px 11px;" data-action="regen-auto">⚡ Auto-Générer Split</button>
+        <button type="button" class="btn-secondary" style="font-size:12px;padding:7px 11px;color:var(--accent);" data-action="share-prog-crew">📤 Partager au Crew</button>
+      </div>
+    </div>
+
+    <div class="coach-chat-box">
+      <div class="label-xs" style="color:var(--accent);margin-bottom:6px;">COACH IA GEMINI · CLOUDFLARE WORKER</div>
+      <div class="chip-row">
+        <button type="button" class="chip-btn" data-action="coach-chip" data-prompt="Adapte cette séance pour une douleur à l'épaule">Douleur épaule</button>
+        <button type="button" class="chip-btn" data-action="coach-chip" data-prompt="Adapte cette séance pour protéger les lombaires">Douleur lombaire</button>
+        <button type="button" class="chip-btn" data-action="coach-chip" data-prompt="Version express en 35 minutes sans perdre en efficacité">Express 35 min</button>
+        <button type="button" class="chip-btn" data-action="coach-chip" data-prompt="Rends cette séance plus intense avec des méthodes d'intensification">Plus intense</button>
+        <button type="button" class="chip-btn" data-action="coach-chip" data-prompt="Fais un audit rapide de cette séance">Audit</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input id="coachInput" type="text" placeholder="Ex. Remplace le développé par des haltères...">
+        <button type="button" class="btn-primary" style="padding:10px 14px;flex-shrink:0;" data-action="coach-send">Envoyer</button>
+      </div>
+      ${coachReply ? `<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);font-size:13px;">${coachReply}</div>` : ''}
+      ${pendingCoachChanges ? `
+        <div class="confirm-card">
+          <div class="label-xs" style="color:var(--green);margin-bottom:6px;">CONFIRMER LES MODIFICATIONS</div>
+          ${pendingCoachChanges.map((c, i) => `<label class="confirm-item"><input id="ccb_${i}" type="checkbox" checked><span>${c.label}</span></label>`).join('')}
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button type="button" class="btn-primary" style="flex:1;padding:8px;font-size:12px;" data-action="coach-confirm">✓ Confirmer et appliquer</button>
+            <button type="button" class="btn-ghost" style="padding:8px;font-size:12px;" data-action="coach-dismiss">Ignorer</button>
+          </div>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="day-pills-row">
+      ${p.program.days.map((d, idx) => `<button type="button" class="day-pill ${idx===selectedDayIdx?'active':''}" data-action="select-day" data-idx="${idx}">${d.code}</button>`).join('')}
+    </div>
+
+    <div class="card">
+      <div style="margin-bottom:12px;">
+        <div class="label-xs" style="color:var(--accent);">${day.code} · ${day.focus}</div>
+        <h2 style="margin:0 0 4px;font-size:18px;">${day.title}</h2>
+        <div style="font-size:12px;color:var(--text-2);">${day.exercises.length} exercices · ${totalSets} séries · ~${totalSets * 2 + 10} min</div>
+      </div>
+
+      <div class="action-row">
+        <button type="button" class="btn-secondary" data-action="open-add-exo">+ Exercice</button>
+        <button type="button" class="btn-primary" data-action="start-workout" data-idx="${selectedDayIdx}">▶ Lancer cette séance</button>
+      </div>
+
+      ${day.exercises.map((item, i) => {
+        const ex = EXERCISES_DB.find(e => e.id === item.exoId) || EXERCISES_DB[0];
+        const scheme = computeSetScheme(item.sets, item.reps, item.weight, item.method);
+        return `
+          <div class="exo-card">
+            <div class="exo-header-grid">
+              <div class="exo-thumb" data-action="open-exo" data-id="${ex.id}">${renderAnatomySVG(ex.muscle, ex.secondary, 68)}</div>
+              <div>
+                <div class="exo-name">${i + 1}. ${ex.name}</div>
+                <div class="tag-row"><span class="tag tag-accent">${ex.muscle}</span><span class="tag">${ex.equip}</span></div>
+              </div>
+              <button type="button" class="btn-icon-close" data-action="remove-exo" data-idx="${i}" title="Supprimer">✕</button>
+            </div>
+            <div class="exo-toolbar-3">
+              <button type="button" class="btn-secondary" style="color:var(--accent);border-color:rgba(229,160,13,0.35);" data-action="open-exo" data-id="${ex.id}">▶ GIF & Pro</button>
+              <button type="button" class="btn-secondary" data-action="open-swap" data-idx="${i}">⇄ Swap</button>
+              <div class="order-pair">
+                <button type="button" class="btn-ghost" data-action="move-exo" data-idx="${i}" data-dir="-1">↑</button>
+                <button type="button" class="btn-ghost" data-action="move-exo" data-idx="${i}" data-dir="1">↓</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div><label class="label-xs">Séries</label><input type="number" min="1" max="10" value="${item.sets}" data-change="prog-field" data-idx="${i}" data-field="sets"></div>
+              <div><label class="label-xs">Répétitions</label><input type="text" value="${item.reps}" data-change="prog-field" data-idx="${i}" data-field="reps"></div>
+              <div><label class="label-xs">Charge Top (kg)</label><input type="number" step="0.5" min="0" value="${item.weight}" data-change="prog-field" data-idx="${i}" data-field="weight"></div>
+              <div><label class="label-xs">Méthode</label><select data-change="prog-field" data-idx="${i}" data-field="method">${Object.entries(LOAD_METHODS).map(([k,v]) => `<option value="${k}" ${item.method===k?'selected':''}>${v}</option>`).join('')}</select></div>
+            </div>
+            <div class="scheme-preview">${scheme.map(s => `S${s.set}: ${s.weight > 0 ? s.weight + 'kg' : 'PDC'}×${s.reps}`).join(' · ')}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderSeanceTab(p) {
+  if (!liveWorkout) {
+    return `
+      <h1 class="section-title">Séance Live</h1>
+      <p class="section-sub">Suivi série par série, chrono flottant + bip Web Audio et Double Progression.</p>
+      <div class="card">
+        ${p.program.days.map((d, idx) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);">
+            <div><div class="label-xs" style="color:var(--accent);margin:0;">${d.code} · ${d.focus}</div><div style="font-weight:700;">${d.title}</div></div>
+            <button type="button" class="btn-primary" style="padding:9px 14px;font-size:13px;" data-action="start-workout" data-idx="${idx}">Démarrer</button>
+          </div>
+        `).join('')}
+      </div>
+      <button type="button" class="btn-secondary" style="width:100%;" data-action="open-gym-tools">🛠 Outils Salle (Chrono, Disques 20kg, 1RM)</button>
+    `;
+  }
+
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+      <div><div class="label-xs" style="color:var(--accent);margin:0;">EN DIRECT · ${liveWorkout.dayCode}</div><h1 class="section-title" style="margin:0;">${liveWorkout.dayTitle}</h1></div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn-secondary" style="padding:8px 10px;font-size:12px;" data-action="open-gym-tools">🛠 Outils</button>
+        <button type="button" class="btn-primary" style="padding:8px 12px;font-size:12px;" data-action="open-finish-sheet">Terminer</button>
+      </div>
+    </div>
+    ${liveWorkout.items.map((item, iIdx) => {
+      const ex = EXERCISES_DB.find(e => e.id === item.exoId) || EXERCISES_DB[0];
+      return `
+        <div class="card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div class="exo-thumb" style="width:60px;height:50px;" data-action="open-exo" data-id="${ex.id}">${renderAnatomySVG(ex.muscle, ex.secondary, 54)}</div>
+              <div style="min-width:0;"><div style="font-weight:700;font-size:14px;">${ex.name}</div><div style="font-size:11px;color:var(--text-2);">${ex.muscle}</div></div>
+            </div>
+            <button type="button" class="btn-ghost" style="color:var(--accent);flex-shrink:0;" data-action="open-exo" data-id="${ex.id}">▶ GIF</button>
+          </div>
+          <div class="set-row" style="padding-top:0;font-size:11px;color:var(--text-3);font-weight:700;"><div>#</div><div>CHARGE (KG)</div><div>REPS</div><div style="text-align:center;">OK</div></div>
+          ${item.sets.map((s, sIdx) => `
+            <div class="set-row ${s.done?'done':''}">
+              <div class="mono" style="font-weight:700;color:var(--text-2);">#${sIdx+1}</div>
+              <input type="number" step="0.5" value="${s.weight}" data-change="live-set" data-i="${iIdx}" data-s="${sIdx}" data-field="weight">
+              <input type="number" value="${s.reps}" data-change="live-set" data-i="${iIdx}" data-s="${sIdx}" data-field="reps">
+              <button type="button" class="set-check ${s.done?'checked':''}" data-action="toggle-set" data-i="${iIdx}" data-s="${sIdx}">✓</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }).join('')}
+  `;
+}
+
+function renderCrewTab(p) {
+  const crewId = cleanCrewId(p.crewCode);
+  const weekPlan = p.weekPlan || { Lun:'', Mar:'', Mer:'', Jeu:'', Ven:'', Sam:'', Dim:'' };
+  const inGymList = crewMembers.filter(m => m.inGym);
+
+  return `
+    <h1 class="section-title">Crew Social</h1>
+    <p class="section-sub">${fbConnected ? '🟢 Connecté en temps réel (Firebase)' : '🟡 Mode local hors-ligne'} · Salon <strong class="mono" style="color:var(--accent);">${crewId}</strong></p>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <span class="label-xs" style="margin:0;color:var(--accent);">Inviter mes potes</span>
+        <button type="button" class="btn-secondary" style="padding:7px 11px;font-size:12px;" data-action="copy-crew-invite">📋 Copier lien + Code Crew</button>
+      </div>
+
+      <div class="status-banner ${p.inGym ? 'at-gym' : ''}">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;font-size:14px;">${p.inGym ? '🏋️ Je suis à la salle !' : 'Hors salle'}</div>
+          <input id="gymLabelInput" type="text" value="${p.gymLabel || ''}" placeholder="Ex. Fitness Park — Haut du corps" style="margin-top:6px;padding:7px 10px;" data-change="profile-field" data-field="gymLabel">
+        </div>
+        <button type="button" class="${p.inGym ? 'btn-danger' : 'btn-primary'}" style="padding:10px 12px;font-size:12px;flex-shrink:0;" data-action="toggle-in-gym">
+          ${p.inGym ? 'Sortie' : '🏋️ À la salle'}
+        </button>
+      </div>
+
+      <div class="label-xs">Amis à la salle maintenant (${inGymList.length})</div>
+      ${inGymList.length === 0 ? `<div style="font-size:12px;color:var(--text-2);margin-bottom:8px;">Personne d’enregistré à la salle pour le moment.</div>` : `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          ${inGymList.map(m => `<span class="tag tag-green">🏋️ ${m.name}${m.gymLabel ? ' · ' + m.gymLabel : ''}</span>`).join('')}
+        </div>
+      `}
+    </div>
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Planning de la semaine (clic : Repos → Matin → Midi → Soir)</div>
+      <div class="week-grid">
+        ${DAYS_WEEK.map(d => {
+          const slot = weekPlan[d] || '';
+          return `<button type="button" class="week-day-btn ${slot?'mine':''}" data-action="cycle-week-day" data-day="${d}">
+            <strong>${d}</strong><span>${slot || '·'}</span>
+          </button>`;
+        }).join('')}
+      </div>
+
+      ${crewMembers.length > 0 ? `
+        <div style="overflow-x:auto;">
+          <table class="crew-table">
+            <thead><tr><th>Membre</th>${DAYS_WEEK.map(d => `<th>${d}</th>`).join('')}</tr></thead>
+            <tbody>
+              ${crewMembers.map(m => `<tr><td>${m.name}</td>${DAYS_WEEK.map(d => `<td style="color:${m.weekPlan?.[d]?'var(--accent)':'var(--text-3)'};">${m.weekPlan?.[d] || '·'}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+    </div>
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Mur d'activité & Photos</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="crewPostInput" type="text" placeholder="Ex. PR 140kg Presse ! Qui est là demain ?">
+        <button type="button" class="btn-primary" style="padding:10px 14px;flex-shrink:0;" data-action="crew-post-text">Poster</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <label class="btn-secondary" style="flex:1;cursor:pointer;font-size:12px;padding:8px;">📷 Photo (≤ 480px)<input type="file" accept="image/*" style="display:none;" data-change="crew-post-photo"></label>
+        <button type="button" class="btn-secondary" style="flex:1;font-size:12px;padding:8px;" data-action="share-prog-crew">📤 Partager mon prog</button>
+      </div>
+
+      ${crewFeed.length === 0 ? `<div style="font-size:13px;color:var(--text-2);">Aucune publication sur ce salon Crew.</div>` : crewFeed.map(post => `
+        <div class="feed-card">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;">
+            <strong style="color:var(--accent);">${post.author}</strong>
+            <span class="mono" style="color:var(--text-3);">${new Date(post.createdAt || Date.now()).toLocaleDateString('fr-FR')}</span>
+          </div>
+          ${post.text ? `<div style="font-size:13px;margin-bottom:6px;">${post.text}</div>` : ''}
+          ${post.photoDataUrl ? `<img class="feed-photo" src="${post.photoDataUrl}" alt="Photo Crew">` : ''}
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:12px;" data-action="crew-react" data-id="${post.id}" data-emoji="fire">🔥 ${(post.reactions?.fire || []).length}</button>
+            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:12px;" data-action="crew-react" data-id="${post.id}" data-emoji="muscle">💪 ${(post.reactions?.muscle || []).length}</button>
+            <button type="button" class="btn-ghost" style="padding:4px 8px;font-size:12px;" data-action="crew-react" data-id="${post.id}" data-emoji="clap">👏 ${(post.reactions?.clap || []).length}</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Programmes du Crew (${crewPrograms.length})</div>
+      ${crewPrograms.length === 0 ? `<div style="font-size:12px;color:var(--text-2);">Aucun programme partagé pour l’instant.</div>` : crewPrograms.map((pr, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);">
+          <div style="min-width:0;">
+            <div style="font-weight:700;font-size:13px;">${pr.author} · ${pr.title}</div>
+            <div style="font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pr.summary || ''}</div>
+          </div>
+          <button type="button" class="btn-secondary" style="padding:6px 10px;font-size:11px;color:var(--accent);flex-shrink:0;" data-action="import-crew-prog" data-idx="${idx}">⬇ Importer</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderStatsTab(p) {
+  const bio = computeBiometrics(p);
+  const logs = p.workoutLogs || [];
+  const scans = p.scanLogs || [{ date: new Date().toISOString().slice(0,10), weight: bio.w }];
+  const totalTonnage = logs.reduce((a, l) => a + (l.tonnage || 0), 0);
+  const vol = {};
+  p.program.days.forEach(d => d.exercises.forEach(x => {
+    const ex = EXERCISES_DB.find(e => e.id === x.exoId);
+    if (ex) vol[ex.muscle] = (vol[ex.muscle] || 0) + (Number(x.sets) || 0);
+  }));
+  const exoHist = [];
+  logs.forEach(l => {
+    const f = (l.perExercise || []).find(x => x.exoId === selectedStatsExo);
+    if (f) exoHist.push({ date: (l.date || '').slice(5), val: f.best1RM });
+  });
+
+  return `
+    <h1 class="section-title">Stats & Analytique</h1>
+    <p class="section-sub">1RM Epley, volume hebdomadaire (10-20 séries) et hydratation Open-Meteo.</p>
+    <div class="kpi-grid">
+      <div class="kpi-box"><div class="label-xs">Séances validées</div><div class="kpi-val">${logs.length}</div></div>
+      <div class="kpi-box"><div class="label-xs">Tonnage cumulé</div><div class="kpi-val">${(totalTonnage / 1000).toFixed(1)} t</div></div>
+    </div>
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Météo & Hydratation (Open-Meteo)</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div style="font-size:13px;color:var(--text-2);">${weatherHydration || `Base recommandée : ${(bio.w * 0.035).toFixed(1)} L / jour`}</div>
+        <button type="button" class="btn-secondary" style="padding:7px 10px;font-size:12px;flex-shrink:0;" data-action="fetch-meteo">☀ Actualiser</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">1. Progression 1RM Estimé</div>
+      <div style="margin:8px 0 12px;">
+        <select data-change="stats-exo">
+          ${EXERCISES_DB.map(e => `<option value="${e.id}" ${e.id===selectedStatsExo?'selected':''}>${e.name}</option>`).join('')}
+        </select>
+      </div>
+      ${renderLineChartSVG(exoHist, 'kg', '#E5A00D', 'Valide au moins 2 séances sur cet exercice pour tracer la courbe.')}
+    </div>
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">2. Volume Hebdomadaire (Zone optimale 10-20 séries)</div>
+      ${Object.entries(vol).map(([m, s]) => {
+        const pct = Math.min(100, Math.round((s / 22) * 100));
+        const col = s < 10 ? '#98A0AE' : (s <= 20 ? '#34D399' : '#F87171');
+        return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;"><span>${m}</span><span class="mono" style="color:${col};font-weight:700;">${s} séries</span></div><div style="height:7px;background:var(--bg);border-radius:99px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${col};"></div></div></div>`;
+      }).join('')}
+    </div>
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">3. Courbe de Poids Corporel</div>
+      ${renderLineChartSVG(scans.map(s => ({ date:(s.date||'').slice(5), val:Number(s.weight) })), 'kg', '#34D399', 'Ajoute au moins 2 pesées dans l’onglet Scan.')}
+    </div>
+  `;
+}
+
+function renderScanTab(p) {
+  const bio = computeBiometrics(p);
+  const scans = p.scanLogs || [{ date: new Date().toISOString().slice(0,10), weight: bio.w }];
+
+  return `
+    <h1 class="section-title">Body Scan & Biométrie</h1>
+    <p class="section-sub">FFMI anti-IMC, macros calibrés et import Visbody PDF / Photo.</p>
+
+    <div class="kpi-grid">
+      <div class="kpi-box"><div class="label-xs">Poids & Composition</div><div class="kpi-val">${bio.w.toFixed(1)} kg</div><div style="font-size:11px;color:var(--text-2);">${bio.bf ? `${bio.bf}% MG · FFMI ${bio.ffmi.toFixed(1)}` : `IMC ${bio.imc.toFixed(1)}`}</div></div>
+      <div class="kpi-box"><div class="label-xs">BMR / Cible Jour</div><div class="kpi-val">${bio.bmr} kcal</div><div style="font-size:11px;color:var(--accent);">Cible : ${bio.targetKcal} kcal/j</div></div>
+    </div>
+
+    ${bio.antiImcNote ? `<div class="rationale-box">${bio.antiImcNote}</div>` : ''}
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Macros Quotidiens Calibrés</div>
+      <div class="grid-3" style="text-align:center;margin-top:8px;">
+        <div class="kpi-box" style="padding:8px;"><div class="label-xs">Protéines</div><div class="mono" style="font-size:17px;font-weight:700;color:var(--green);">${bio.protG} g</div></div>
+        <div class="kpi-box" style="padding:8px;"><div class="label-xs">Glucides</div><div class="mono" style="font-size:17px;font-weight:700;color:var(--accent);">${bio.carbG} g</div></div>
+        <div class="kpi-box" style="padding:8px;"><div class="label-xs">Lipides</div><div class="mono" style="font-size:17px;font-weight:700;color:var(--text);">${bio.fatG} g</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">Import Bilan Visbody (PDF ou Photo) via Worker</div>
+      <label class="btn-primary" style="width:100%;cursor:pointer;margin-bottom:12px;">
+        📷 / 📄 Importer Photo ou PDF Visbody
+        <input type="file" accept="image/*,application/pdf,.pdf" style="display:none;" data-change="scan-file">
+      </label>
+      <div id="visionOutput">
+        ${pendingScanData ? `
+          <div class="confirm-card" style="margin-bottom:12px;">
+            <div class="label-xs" style="color:var(--green);">CONFIRMER LES DONNÉES EXTRAITES</div>
+            <div style="font-size:13px;margin-bottom:6px;">${pendingScanData.summary || ''}</div>
+            ${pendingScanData.asymmetryNote ? `<div style="font-size:12px;color:var(--accent);margin-bottom:6px;">⚠ ${pendingScanData.asymmetryNote}</div>` : ''}
+            ${pendingScanData.weight ? `<label class="confirm-item"><input id="scb_w" type="checkbox" checked><span>Poids : <strong>${pendingScanData.weight} kg</strong></span></label>` : ''}
+            ${pendingScanData.bf ? `<label class="confirm-item"><input id="scb_bf" type="checkbox" checked><span>Masse grasse : <strong>${pendingScanData.bf} %</strong></span></label>` : ''}
+            ${pendingScanData.waist ? `<label class="confirm-item"><input id="scb_waist" type="checkbox" checked><span>Tour de taille : <strong>${pendingScanData.waist} cm</strong></span></label>` : ''}
+            <div style="display:flex;gap:8px;margin-top:10px;">
+              <button type="button" class="btn-primary" style="flex:1;padding:8px;font-size:12px;" data-action="confirm-scan">✓ Confirmer et enregistrer</button>
+              <button type="button" class="btn-ghost" style="padding:8px;font-size:12px;" data-action="dismiss-scan">Ignorer</button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="grid-3" style="margin-bottom:10px;">
+        <div><label class="label-xs">Poids (kg)</label><input id="scanW" type="number" step="0.1" value="${bio.w}"></div>
+        <div><label class="label-xs">% Gras</label><input id="scanBf" type="number" step="0.1" value="${bio.bf || ''}" placeholder="Opt."></div>
+        <div><label class="label-xs">Taille (cm)</label><input id="scanWaist" type="number" step="0.5" value="${p.waist || ''}" placeholder="Tour"></div>
+      </div>
+      <button type="button" class="btn-secondary" style="width:100%;" data-action="save-manual-scan">Enregistrer manuellement</button>
+    </div>
+
+    <div class="card">
+      <div class="label-xs">Historique des bilans (${scans.length})</div>
+      ${scans.slice().reverse().map(s => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;"><span class="mono" style="color:var(--text-2);">${s.date}</span><span class="mono" style="font-weight:700;">${s.weight} kg ${s.bf ? '· '+s.bf+'% MG' : ''}</span></div>`).join('')}
+    </div>
+  `;
+}
+
+function renderProfilTab(p) {
+  const muscleChips = ['', 'chest', 'back', 'shoulders', 'quadriceps', 'hamstrings', 'biceps', 'triceps', 'abs'];
+  return `
+    <h1 class="section-title">Profil, Diagnostics & GymFit</h1>
+    <p class="section-sub">Cloudflare Worker, Firebase Crew et explorateur 5 800+ exercices.</p>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="label-xs" style="color:var(--accent);margin:0;">Profil actif (${p.name})</div>
+        <button type="button" class="btn-ghost" data-action="open-profile-switcher">Multi-profils</button>
+      </div>
+      <div class="grid-2" style="margin-bottom:10px;">
+        <div><label class="label-xs">Prénom / Pseudo</label><input type="text" value="${p.name}" data-change="profile-field" data-field="name"></div>
+        <div><label class="label-xs">Fréquence</label><select data-change="profile-field" data-field="freq" data-regen="1">
+          ${[3,4,5].map(n => `<option value="${n}" ${Number(p.freq)===n?'selected':''}>${n}j / sem</option>`).join('')}
+        </select></div>
+        <div><label class="label-xs">Objectif</label><select data-change="profile-field" data-field="style" data-regen="1">
+          <option value="hypertrophie" ${p.style==='hypertrophie'?'selected':''}>Hypertrophie</option>
+          <option value="powerbuilding" ${p.style==='powerbuilding'?'selected':''}>Powerbuilding</option>
+          <option value="force" ${p.style==='force'?'selected':''}>Force Pure</option>
+          <option value="perte_gras" ${p.style==='perte_gras'?'selected':''}>Perte de gras</option>
+        </select></div>
+        <div><label class="label-xs">Niveau</label><select data-change="profile-field" data-field="level" data-regen="1">
+          <option value="debutant" ${p.level==='debutant'?'selected':''}>Débutant</option>
+          <option value="intermediaire" ${p.level==='intermediaire'?'selected':''}>Intermédiaire</option>
+          <option value="avance" ${p.level==='avance'?'selected':''}>Avancé</option>
+        </select></div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label class="label-xs">Code Crew (Cloudflare X-Crew-Code + Salon Firebase)</label>
+        <input type="text" value="${p.crewCode || ''}" placeholder="Ex. FITNESS-CREW" data-change="profile-crew-code">
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px;">
+        <button type="button" class="btn-primary" data-action="test-worker">🔌 Tester Worker (Gemini + GymFit)</button>
+        <button type="button" class="btn-secondary" data-action="test-firebase">🔥 Tester Firebase Crew</button>
+      </div>
+      ${workerDiagReport ? `<div class="rationale-box" style="margin-bottom:8px;">${workerDiagReport}</div>` : ''}
+      ${fbDiagReport ? `<div class="rationale-box" style="border-color:var(--green);margin-bottom:8px;">${fbDiagReport}</div>` : ''}
+
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-secondary" style="flex:1;" data-action="export-json">Export JSON</button>
+        <label class="btn-ghost" style="flex:1;text-align:center;cursor:pointer;">Import JSON<input type="file" accept=".json" style="display:none;" data-change="import-backup-json"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label-xs" style="color:var(--accent);">🔎 Explorateur GymFit API v2 (5 800+ exercices)</div>
+      <div style="display:flex;gap:6px;margin:8px 0;">
+        <input id="gfSearchInput" type="text" value="${gfSearchQuery}" placeholder="Ex. squat, bench, cable fly, bicep...">
+        <button type="button" class="btn-primary" style="flex-shrink:0;padding:8px 12px;" data-action="gf-search">Chercher</button>
+      </div>
+      <div class="day-pills-row" style="margin-bottom:8px;">
+        ${muscleChips.map(m => `<button type="button" class="day-pill ${gfMuscleFilter===m?'active':''}" style="flex:0 0 auto;font-size:11px;padding:6px 10px;" data-action="gf-chip" data-q="${m}">${m || 'Tous'}</button>`).join('')}
+      </div>
+      ${gfStatusMsg ? `<div class="mono" style="font-size:11px;color:var(--text-2);margin-bottom:8px;">${gfStatusMsg}</div>` : ''}
+      ${gfResults.map((r, idx) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);">
+          <div style="min-width:0;">
+            <div style="font-weight:600;font-size:13px;">${r.name}</div>
+            <div style="font-size:11px;color:var(--text-2);">${r.muscle} · ${r.equip}</div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            <button type="button" class="btn-secondary" style="padding:6px 8px;font-size:11px;" data-action="gf-open" data-idx="${idx}">Heatmap</button>
+            <button type="button" class="btn-primary" style="padding:6px 9px;font-size:11px;" data-action="gf-add" data-idx="${idx}">+ Jour</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderLineChartSVG(points, unit, color, emptyMsg) {
+  if (!points || points.length < 2) return `<div style="padding:18px;text-align:center;background:var(--bg);border-radius:10px;font-size:12px;color:var(--text-2);">${emptyMsg}</div>`;
+  const vals = points.map(p => p.val);
+  const min = Math.min(...vals) * 0.97, max = Math.max(...vals) * 1.03 || 1;
+  const w = 320, h = 130, pad = 22;
+  const coords = points.map((pt, i) => ({
+    x: pad + (i / (points.length - 1)) * (w - pad * 2),
+    y: h - pad - ((pt.val - min) / (max - min || 1)) * (h - pad * 2),
+    label: pt.date, val: pt.val
+  }));
+  return `<svg width="100%" height="140" viewBox="0 0 ${w} ${h}" style="background:var(--bg);border-radius:10px;">
+    <polyline fill="none" stroke="${color}" stroke-width="2.5" points="${coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')}"/>
+    ${coords.map(c => `<circle cx="${c.x}" cy="${c.y}" r="4" fill="${color}"/><text x="${c.x}" y="${c.y-8}" fill="#F4F5F7" font-size="10" text-anchor="middle" font-family="monospace">${c.val}${unit}</text><text x="${c.x}" y="${h-6}" fill="#646D7D" font-size="9" text-anchor="middle" font-family="monospace">${c.label}</text>`).join('')}
+  </svg>`;
+}
+
+/* ============================================================================
+   10. OUTILS : TIMER + BIP WEB AUDIO, SHEETS, COMPRESSION JPEG
+   ============================================================================ */
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.15;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.25);
+  } catch {}
+}
+
+function startTimer(sec) {
+  timerEndTs = Date.now() + sec * 1000;
+  document.getElementById('timerPill').classList.add('visible');
+  if (timerInterval) clearInterval(timerInterval);
+  updateTimer();
+  timerInterval = setInterval(updateTimer, 250);
+}
+function stopTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  document.getElementById('timerPill').classList.remove('visible');
+}
+function updateTimer() {
+  const rem = Math.max(0, Math.ceil((timerEndTs - Date.now()) / 1000));
+  document.getElementById('timerDisplay').textContent = `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`;
+  if (rem === 0) { stopTimer(); playBeep(); showToast('Repos terminé — Série suivante !'); }
+}
+
+function openSheet(html) { document.getElementById('sheetContent').innerHTML = html; document.getElementById('sheetBackdrop').classList.add('open'); }
+function closeSheet() { document.getElementById('sheetBackdrop').classList.remove('open'); if (mediaTimer) clearInterval(mediaTimer); }
+
+function compressImageToJpeg(file, maxW = 480, q = 0.65) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxW / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', q));
+    };
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function readFileAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file);
+  });
+}
+
+/* ============================================================================
+   11. DÉLÉGATION D'ÉVÉNEMENTS GLOBALE (100 % CLIQUABLE)
+   ============================================================================ */
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const act = el.dataset.action;
+  const p = getProfile();
+
+  if (act === 'backdrop-close') { if (e.target === el) closeSheet(); return; }
+  if (act === 'open-spotify') {
+    const t0 = Date.now();
+    try { window.location.href = 'spotify://'; } catch {}
+    setTimeout(() => { if (Date.now() - t0 < 1500) window.open('https://open.spotify.com', '_blank', 'noopener'); }, 550);
+    return;
+  }
+  if (act === 'switch-tab') {
+    currentTab = el.dataset.tab;
+    render();
+    return;
+  }
+  if (act === 'start-demo') {
+    const id = 'prof_demo_' + Date.now();
+    const prof = {
+      id, name:'Alex', sex:'M', age:29, height:180, weight:88, bf:18, level:'intermediaire', freq:4, style:'hypertrophie',
+      injuries:[], crewCode:'FITNESS-CREW', inGym:false, gymLabel:'',
+      weekPlan:{ Lun:'Soir', Mar:'', Mer:'Soir', Jeu:'', Ven:'Soir', Sam:'Matin', Dim:'' },
+      scanLogs:[{ date:new Date().toISOString().slice(0,10), weight:88, bf:18 }], workoutLogs:[], customExercises:[]
+    };
+    prof.program = generateAutoProgram(prof);
+    store.profiles[id] = prof; store.activeProfileId = id; saveStore();
+    render(false); subscribeCrewListeners(); pushMemberState();
+    showToast('Profil démo Alex prêt !');
+    return;
+  }
+  if (act === 'complete-onboarding') {
+    const name = (document.getElementById('obName')?.value || '').trim() || 'Athlète';
+    const id = 'prof_' + Date.now();
+    const prof = {
+      id, name,
+      sex: document.getElementById('obSex').value,
+      age: Number(document.getElementById('obAge').value) || 28,
+      height: Number(document.getElementById('obHeight').value) || 178,
+      weight: Number(document.getElementById('obWeight').value) || 78,
+      bf: Number(document.getElementById('obBf').value) || null,
+      level: document.getElementById('obLevel').value,
+      freq: Number(document.getElementById('obFreq').value) || 4,
+      style: document.getElementById('obStyle').value,
+      injuries: [],
+      crewCode: (document.getElementById('obCrew')?.value || 'FITNESS-CREW').trim(),
+      inGym: false, gymLabel: '',
+      weekPlan: { Lun:'', Mar:'', Mer:'', Jeu:'', Ven:'', Sam:'', Dim:'' },
+      scanLogs: [], workoutLogs: [], customExercises: []
+    };
+    prof.scanLogs.push({ date: new Date().toISOString().slice(0,10), weight: prof.weight, bf: prof.bf });
+    prof.program = generateAutoProgram(prof);
+    store.profiles[id] = prof; store.activeProfileId = id; saveStore();
+    render(false); subscribeCrewListeners(); pushMemberState();
+    showToast(`Profil ${name} créé !`);
+    return;
+  }
+  if (!p) return;
+
+  if (act === 'select-day') { selectedDayIdx = Number(el.dataset.idx); render(); }
+  else if (act === 'regen-auto') { p.program = generateAutoProgram(p); saveStore(); render(); showToast('Split recalculé'); }
+  else if (act === 'share-prog-crew') { await publishCrewProgram(); }
+  else if (act === 'open-exo') { openExerciseSheet(el.dataset.id); }
+  else if (act === 'media-mode') { mediaMode = el.dataset.mode; startMediaLoop(); }
+  else if (act === 'media-pause') { mediaPaused = !mediaPaused; renderMediaBox(); }
+  else if (act === 'media-step') { mediaPaused = true; mediaFrame = mediaFrame === 0 ? 1 : 0; renderMediaBox(mediaFrame ? 0.5 : 0); }
+  else if (act === 'media-speed') { mediaSpeed = mediaSpeed === 1 ? 0.5 : 1; startMediaLoop(); }
+  else if (act === 'remove-exo') { p.program.days[selectedDayIdx].exercises.splice(Number(el.dataset.idx), 1); saveStore(); render(); }
+  else if (act === 'move-exo') {
+    const i = Number(el.dataset.idx), d = Number(el.dataset.dir), list = p.program.days[selectedDayIdx].exercises;
+    if (i + d >= 0 && i + d < list.length) { [list[i], list[i+d]] = [list[i+d], list[i]]; saveStore(); render(); }
+  }
+  else if (act === 'open-swap') {
+    const idx = Number(el.dataset.idx);
+    const cur = EXERCISES_DB.find(x => x.id === p.program.days[selectedDayIdx].exercises[idx].exoId) || EXERCISES_DB[0];
+    const alts = EXERCISES_DB.filter(x => x.muscle === cur.muscle && x.id !== cur.id);
+    openSheet(`<h3 style="margin:0 0 8px;">Remplacer : ${cur.name}</h3>${alts.map(a => `<div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center;"><div><div style="font-weight:700;">${a.name}</div><div style="font-size:12px;color:var(--text-2);">${a.equip}</div></div><button type="button" class="btn-primary" style="padding:8px 12px;font-size:12px;" data-action="apply-swap" data-idx="${idx}" data-id="${a.id}">Choisir</button></div>`).join('')}`);
+  }
+  else if (act === 'apply-swap') {
+    p.program.days[selectedDayIdx].exercises[Number(el.dataset.idx)].exoId = el.dataset.id;
+    saveStore(); closeSheet(); render(); showToast('Exercice remplacé');
+  }
+  else if (act === 'open-add-exo') {
+    openSheet(`<h3 style="margin:0 0 10px;">Ajouter un exercice</h3>${EXERCISES_DB.map(x => `<div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div><div style="font-weight:600;font-size:14px;">${x.name}</div><div style="font-size:11px;color:var(--text-2);">${x.muscle} · ${x.equip}</div></div><button type="button" class="btn-primary" style="padding:7px 11px;font-size:12px;" data-action="add-exo" data-id="${x.id}">+ Ajouter</button></div>`).join('')}`);
+  }
+  else if (act === 'add-exo') {
+    p.program.days[selectedDayIdx].exercises.push({ exoId: el.dataset.id, sets: 3, reps: '8-12', weight: estimateWeight(el.dataset.id, p.weight, p.level), method: 'double' });
+    saveStore(); closeSheet(); render(); showToast('Exercice ajouté');
+  }
+  else if (act === 'coach-chip') { askCoachIA(el.dataset.prompt); }
+  else if (act === 'coach-send') { askCoachIA(); }
+  else if (act === 'coach-dismiss') { pendingCoachChanges = null; render(); }
+  else if (act === 'coach-confirm') {
+    if (!pendingCoachChanges) return;
+    const toDel = new Set();
+    pendingCoachChanges.forEach((c, i) => {
+      if (!document.getElementById(`ccb_${i}`)?.checked) return;
+      const list = p.program.days[selectedDayIdx].exercises;
+      if (c.type === 'replace' && list[c.payload.index]) {
+        list[c.payload.index] = { exoId: c.payload.exoId, sets: Number(c.payload.sets)||3, reps: c.payload.reps||'8-12', weight: c.payload.weight ?? list[c.payload.index].weight, method: list[c.payload.index].method||'double' };
+      } else if (c.type === 'add') {
+        list.push({ exoId: c.payload.exoId, sets: Number(c.payload.sets)||3, reps: c.payload.reps||'10-12', weight: estimateWeight(c.payload.exoId, p.weight, p.level), method: 'double' });
+      } else if (c.type === 'remove') toDel.add(c.payload);
+    });
+    if (toDel.size) p.program.days[selectedDayIdx].exercises = p.program.days[selectedDayIdx].exercises.filter((_, i) => !toDel.has(i));
+    pendingCoachChanges = null; saveStore(); render(); showToast('Modifications appliquées');
+  }
+  else if (act === 'start-workout') {
+    const idx = Number(el.dataset.idx);
+    const day = p.program.days[idx];
+    liveWorkout = {
+      dayIdx: idx, dayCode: day.code, dayTitle: day.title,
+      items: day.exercises.map(x => ({ exoId: x.exoId, sets: computeSetScheme(x.sets, x.reps, x.weight, x.method).map(s => ({ weight: s.weight, reps: parseInt(s.reps, 10) || 10, done: false })) }))
+    };
+    currentTab = 'seance'; render(); showToast(`Séance ${day.code} démarrée`);
+  }
+  else if (act === 'toggle-set') {
+    const s = liveWorkout.items[Number(el.dataset.i)].sets[Number(el.dataset.s)];
+    s.done = !s.done;
+    if (s.done) startTimer(90);
+    render();
+  }
+  else if (act === 'open-finish-sheet') {
+    let tonnage = 0, doneSets = 0;
+    liveWorkout.items.forEach(item => item.sets.forEach(s => { if (s.done) { doneSets++; tonnage += (Number(s.weight)||0)*(Number(s.reps)||0); } }));
+    openSheet(`
+      <h3 style="margin:0 0 8px;">Terminer la séance ${liveWorkout.dayCode}</h3>
+      <div class="kpi-grid"><div class="kpi-box"><div class="label-xs">Séries validées</div><div class="kpi-val">${doneSets}</div></div><div class="kpi-box"><div class="label-xs">Tonnage</div><div class="kpi-val">${Math.round(tonnage)} kg</div></div></div>
+      <label class="confirm-item"><input id="finDoubleProg" type="checkbox" checked><span>Appliquer Double Progression (+2,5 kg si toutes les séries validées)</span></label>
+      <label class="confirm-item" style="margin-bottom:14px;"><input id="finShareCrew" type="checkbox" checked><span>Publier mon résumé de séance au Crew</span></label>
+      <button type="button" class="btn-primary" style="width:100%;" data-action="confirm-finish-workout">✓ Valider et enregistrer</button>
+    `);
+  }
+  else if (act === 'confirm-finish-workout') {
+    const applyDP = document.getElementById('finDoubleProg')?.checked;
+    const shareCrew = document.getElementById('finShareCrew')?.checked;
+    let tonnage = 0, doneSets = 0;
+    const perExercise = [];
+    liveWorkout.items.forEach((item, idx) => {
+      let best1RM = 0, allDone = item.sets.length > 0;
+      item.sets.forEach(s => {
+        if (s.done) {
+          doneSets++;
+          const w = Number(s.weight) || 0, r = Number(s.reps) || 0;
+          tonnage += w * r;
+          const e1rm = w > 0 ? Math.round(w * (1 + r / 30)) : r;
+          if (e1rm > best1RM) best1RM = e1rm;
+        } else allDone = false;
+      });
+      if (best1RM > 0) perExercise.push({ exoId: item.exoId, best1RM });
+      if (applyDP && allDone && p.program.days[liveWorkout.dayIdx]?.exercises[idx]?.weight > 0) {
+        p.program.days[liveWorkout.dayIdx].exercises[idx].weight += 2.5;
+      }
+    });
+    if (doneSets > 0) {
+      p.workoutLogs = p.workoutLogs || [];
+      p.workoutLogs.push({ date: new Date().toISOString().slice(0,10), dayCode: liveWorkout.dayCode, tonnage: Math.round(tonnage), completedSets: doneSets, perExercise });
+      if (shareCrew) {
+        await publishCrewFeed('workout', `Séance ${liveWorkout.dayCode} (${liveWorkout.dayTitle}) terminée : ${doneSets} séries · ${Math.round(tonnage)} kg 💪`);
+      }
+    }
+    liveWorkout = null; stopTimer(); closeSheet(); saveStore(); pushMemberState();
+    currentTab = 'stats'; render(); showToast('Séance enregistrée !');
+  }
+  else if (act === 'timer-adjust') { timerEndTs += Number(el.dataset.delta) * 1000; updateTimer(); }
+  else if (act === 'timer-stop') { stopTimer(); }
+  else if (act === 'open-gym-tools') {
+    openSheet(`
+      <h3 style="margin:0 0 12px;">Outils Salle</h3>
+      <div class="card"><div class="label-xs">Chrono rapide</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+        <button type="button" class="btn-secondary" data-action="quick-timer" data-sec="60">1:00</button>
+        <button type="button" class="btn-secondary" data-action="quick-timer" data-sec="90">1:30</button>
+        <button type="button" class="btn-secondary" data-action="quick-timer" data-sec="120">2:00</button>
+        <button type="button" class="btn-secondary" data-action="quick-timer" data-sec="180">3:00</button>
+      </div></div>
+      <div class="card"><div class="label-xs">Disques par côté (Barre 20 kg)</div><input id="plateTot" type="number" value="100" data-input="calc-plates"><div id="plateRes" class="mono" style="margin-top:8px;color:var(--accent);font-size:14px;">Par côté : 25kg + 15kg</div></div>
+      <div class="card"><div class="label-xs">Calculateur 1RM (Epley)</div><div class="grid-2"><input id="rmW" type="number" value="80" data-input="calc-1rm"><input id="rmR" type="number" value="8" data-input="calc-1rm"></div><div id="rmRes" class="mono" style="margin-top:8px;color:var(--green);font-size:15px;">1RM estimé : 101 kg</div></div>
+    `);
+  }
+  else if (act === 'quick-timer') { closeSheet(); startTimer(Number(el.dataset.sec)); }
+  else if (act === 'copy-crew-invite') {
+    copyTextFallback(`Rejoins mon Crew Kinetiks ! Lien : https://noctidoc.github.io/Kinetiks/ · Code Crew : ${cleanCrewId(p.crewCode)}`);
+  }
+  else if (act === 'toggle-in-gym') {
+    p.inGym = !p.inGym;
+    saveStore(); await pushMemberState(); render();
+    showToast(p.inGym ? 'Statut : À la salle 🔥' : 'Statut hors salle');
+  }
+  else if (act === 'cycle-week-day') {
+    const d = el.dataset.day;
+    const order = ['', 'Matin', 'Midi', 'Soir'];
+    p.weekPlan = p.weekPlan || { Lun:'', Mar:'', Mer:'', Jeu:'', Ven:'', Sam:'', Dim:'' };
+    p.weekPlan[d] = order[(order.indexOf(p.weekPlan[d] || '') + 1) % order.length];
+    saveStore(); await pushMemberState(); render();
+  }
+  else if (act === 'crew-post-text') {
+    const txt = (document.getElementById('crewPostInput')?.value || '').trim();
+    if (!txt) return;
+    await publishCrewFeed('post', txt);
+    showToast('Publié au Crew !');
+  }
+  else if (act === 'crew-react') { await toggleCrewReaction(el.dataset.id, el.dataset.emoji); }
+  else if (act === 'import-crew-prog') {
+    const pr = crewPrograms[Number(el.dataset.idx)];
+    if (pr && Array.isArray(pr.days)) {
+      p.program = { days: pr.days }; saveStore(); currentTab = 'programme'; render();
+      showToast(`Programme de ${pr.author} importé !`);
+    }
+  }
+  else if (act === 'fetch-meteo') {
+    try {
+      const r = await fetch(`${OPEN_SOURCE.openMeteo}?latitude=49.18&longitude=-0.37&current=temperature_2m`);
+      const j = await r.json();
+      const temp = j?.current?.temperature_2m ?? 20;
+      const bonus = temp > 24 ? 0.6 : (temp > 18 ? 0.3 : 0);
+      weatherHydration = `Météo ${temp}°C → Objectif hydratation : <strong>${(Number(p.weight || 78) * 0.035 + bonus).toFixed(1)} L / jour</strong>`;
+      render();
+    } catch { showToast('Météo indisponible'); }
+  }
+  else if (act === 'save-manual-scan') {
+    const w = Number(document.getElementById('scanW')?.value);
+    const bf = Number(document.getElementById('scanBf')?.value) || null;
+    const waist = Number(document.getElementById('scanWaist')?.value) || null;
+    if (!w) return;
+    p.weight = w; if (bf) p.bf = bf; if (waist) p.waist = waist;
+    p.scanLogs = p.scanLogs || [];
+    p.scanLogs.push({ date: new Date().toISOString().slice(0,10), weight: w, bf, waist });
+    saveStore(); pushMemberState(); render(); showToast('Mesure enregistrée');
+  }
+  else if (act === 'confirm-scan') {
+    if (!pendingScanData) return;
+    if (pendingScanData.weight && document.getElementById('scb_w')?.checked !== false) p.weight = pendingScanData.weight;
+    if (pendingScanData.bf && document.getElementById('scb_bf')?.checked !== false) p.bf = pendingScanData.bf;
+    if (pendingScanData.waist && document.getElementById('scb_waist')?.checked !== false) p.waist = pendingScanData.waist;
+    p.scanLogs = p.scanLogs || [];
+    p.scanLogs.push({ date: new Date().toISOString().slice(0,10), weight: p.weight, bf: p.bf || null, waist: p.waist || null });
+    pendingScanData = null; saveStore(); pushMemberState(); render(); showToast('Profil mis à jour depuis le scan');
+  }
+  else if (act === 'dismiss-scan') { pendingScanData = null; render(); }
+  else if (act === 'test-worker') {
+    workerDiagReport = 'Diagnostic Worker en cours (POST /test)...';
+    render();
+    try {
+      const rep = await testWorkerDiag();
+      workerDiagReport = [
+        `✅ <strong>Origine & Crew Code :</strong> ${rep.origin || 'OK'} / ${rep.crewCode || 'OK'}`,
+        rep.gemini?.ok
+          ? `✅ <strong>Gemini IA :</strong> Connecté (${rep.gemini.model || 'actif'})`
+          : `❌ <strong>Gemini IA :</strong> HTTP ${rep.gemini?.status || '?'} — ${rep.gemini?.error || 'Vérifie GEMINI_API_KEY'}`,
+        rep.gymfit?.ok
+          ? `✅ <strong>GymFit API v2 :</strong> Connecté (HTTP ${rep.gymfit.status || 200})`
+          : `❌ <strong>GymFit API v2 :</strong> ${rep.gymfit?.configured ? `HTTP ${rep.gymfit?.status || '?'}` : 'GYMFIT_API_KEY manquant'}`
+      ].join('<br>');
+    } catch (err) {
+      workerDiagReport = `<span style="color:var(--red);">❌ ${err.message}</span>`;
+    }
+    render();
+  }
+  else if (act === 'test-firebase') {
+    fbDiagReport = 'Test Firebase Auth + Firestore en cours...';
+    render();
+    try {
+      if (!fbDb || !fbUid) throw new Error('Firebase non connecté (vérifie Auth Anonyme et domaines autorisés)');
+      const crewId = cleanCrewId(p.crewCode);
+      await fbDb.collection('crews').doc(crewId).collection('members').doc(fbUid).set({ lastPing: Date.now() }, { merge: true });
+      const snap = await fbDb.collection('crews').doc(crewId).collection('members').get();
+      fbDiagReport = `✅ <strong>Firebase Crew OK :</strong> Auth Anonyme active (UID ${fbUid.slice(0,6)}...) · Salon <strong>${crewId}</strong> (${snap.size} membre(s)).`;
+    } catch (err) {
+      fbDiagReport = `<span style="color:var(--red);">❌ ${err.message}</span>`;
+    }
+    render();
+  }
+  else if (act === 'gf-search' || act === 'gf-chip') {
+    const q = act === 'gf-chip' ? el.dataset.q : (document.getElementById('gfSearchInput')?.value || '').trim();
+    if (act === 'gf-chip') gfMuscleFilter = q;
+    gfSearchQuery = q || gfSearchQuery;
+    const queryToRun = (q || gfSearchQuery || 'squat').trim();
+    gfStatusMsg = `Recherche "${queryToRun}" sur GymFit API v2...`;
+    render();
+    const res = await GymFitAPI.search(queryToRun, 15);
+    if (res.error) { gfResults = []; gfStatusMsg = `❌ ${res.error}`; }
+    else { gfResults = res.items.map(normalizeGymFitItem); gfStatusMsg = `${gfResults.length} exercice(s) · ${res.source || 'Live'}`; }
+    render();
+  }
+  else if (act === 'gf-open') {
+    const item = gfResults[Number(el.dataset.idx)];
+    if (!item) return;
+    if (!EXERCISES_DB.some(x => x.id === item.id)) EXERCISES_DB.push(item);
+    openExerciseSheet(item.id);
+  }
+  else if (act === 'gf-add') {
+    const item = gfResults[Number(el.dataset.idx)];
+    if (!item) return;
+    if (!EXERCISES_DB.some(x => x.id === item.id)) EXERCISES_DB.push(item);
+    p.customExercises = p.customExercises || [];
+    if (!p.customExercises.some(x => x.id === item.id)) p.customExercises.push(item);
+    p.program.days[selectedDayIdx].exercises.push({ exoId: item.id, sets: 3, reps: '8-12', weight: estimateWeight(item.id, p.weight, p.level), method: 'double' });
+    saveStore(); showToast(`${item.name} ajouté à ${p.program.days[selectedDayIdx].code}`);
+  }
+  else if (act === 'open-profile-switcher') {
+    const list = Object.values(store.profiles || {});
+    openSheet(`<h3 style="margin:0 0 8px;">Profils locaux</h3>${list.map(pr => `<div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div><div style="font-weight:700;">${pr.name} ${pr.id===store.activeProfileId?'· Actif':''}</div><div style="font-size:12px;color:var(--text-2);">${pr.weight} kg · ${pr.freq}j/sem</div></div><button type="button" class="${pr.id===store.activeProfileId?'btn-primary':'btn-secondary'}" style="padding:7px 12px;font-size:12px;" data-action="switch-profile" data-id="${pr.id}">Ouvrir</button></div>`).join('')}<button type="button" class="btn-primary" style="width:100%;margin-top:8px;" data-action="new-profile">+ Créer un profil</button>`);
+  }
+  else if (act === 'switch-profile') { store.activeProfileId = el.dataset.id; liveWorkout = null; saveStore(); closeSheet(); subscribeCrewListeners(); render(false); showToast('Profil activé'); }
+  else if (act === 'new-profile') { closeSheet(); render(true); }
+  else if (act === 'export-json') {
+    const blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `kinetiks-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  }
+});
+
+document.addEventListener('change', async (e) => {
+  const el = e.target;
+  const act = el.dataset.change;
+  if (!act) return;
+  const p = getProfile();
+
+  if (act === 'import-backup-json') {
+    const f = el.files[0]; if (!f) return;
+    try {
+      const imp = JSON.parse(await f.text());
+      if (imp && imp.profiles) { store = imp; saveStore(); subscribeCrewListeners(); render(false); showToast('Sauvegarde restaurée'); }
+    } catch { showToast('JSON invalide'); }
+    return;
+  }
+  if (!p) return;
+
+  if (act === 'prog-field') {
+    const idx = Number(el.dataset.idx), field = el.dataset.field;
+    p.program.days[selectedDayIdx].exercises[idx][field] = (field === 'sets' || field === 'weight') ? Number(el.value) : el.value;
+    saveStore(); render();
+  }
+  else if (act === 'live-set') {
+    liveWorkout.items[Number(el.dataset.i)].sets[Number(el.dataset.s)][el.dataset.field] = Number(el.value);
+  }
+  else if (act === 'stats-exo') { selectedStatsExo = el.value; render(); }
+  else if (act === 'profile-field') {
+    const field = el.dataset.field;
+    p[field] = field === 'freq' ? Number(el.value) : el.value.trim();
+    if (el.dataset.regen) p.program = generateAutoProgram(p);
+    saveStore(); pushMemberState(); render(); showToast('Enregistré');
+  }
+  else if (act === 'profile-crew-code') {
+    p.crewCode = el.value.trim();
+    saveStore();
+    subscribeCrewListeners();
+    pushMemberState();
+    render();
+    showToast(`Code Crew mis à jour : ${cleanCrewId(p.crewCode)}`);
+  }
+  else if (act === 'crew-post-photo') {
+    const f = el.files[0]; if (!f) return;
+    try {
+      const jpg = await compressImageToJpeg(f, 480, 0.62);
+      await publishCrewFeed('photo', 'Photo séance 📸', jpg);
+      showToast('Photo publiée au Crew !');
+    } catch { showToast('Erreur compression photo'); }
+  }
+  else if (act === 'scan-file') {
+    const f = el.files[0]; if (!f) return;
+    const out = document.getElementById('visionOutput');
+    if (out) out.innerHTML = `<div style="font-size:13px;color:var(--accent);margin-bottom:10px;">Analyse Vision via Cloudflare Worker...</div>`;
+    try {
+      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+      const dataUrl = isPdf ? await readFileAsDataURL(f) : await compressImageToJpeg(f, 1200, 0.8);
+      const base64 = dataUrl.split(',')[1];
+      const mimeType = isPdf ? 'application/pdf' : 'image/jpeg';
+      const res = await callGeminiWorker([
+        { text: 'Analyse ce bilan corporel (Visbody PDF, balance impédancemètre ou photo). Extrais en JSON strict uniquement: {"weight": number|null, "bf": number|null, "waist": number|null, "leftArmKg": number|null, "rightArmKg": number|null, "summary": "analyse clinique courte en français"}.' },
+        { inline_data: { mime_type: mimeType, data: base64 } }
+      ]);
+      const m = res.text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('Réponse non JSON');
+      const parsed = JSON.parse(m[0]);
+      if (parsed.leftArmKg && parsed.rightArmKg) {
+        const diffPct = Math.abs(parsed.leftArmKg - parsed.rightArmKg) / Math.max(parsed.leftArmKg, parsed.rightArmKg) * 100;
+        if (diffPct > 4) parsed.asymmetryNote = `Asymétrie bras détectée (${diffPct.toFixed(1)}% : G ${parsed.leftArmKg}kg / D ${parsed.rightArmKg}kg) — privilégie le travail unilatéral.`;
+      }
+      pendingScanData = parsed;
+      render();
+    } catch (err) {
+      if (out) out.innerHTML = `<div class="rationale-box" style="border-color:var(--red);">Erreur Vision : ${err.message}</div>`;
+    }
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  const act = el.dataset.input;
+  if (!act) return;
+  if (act === 'calc-plates') {
+    let side = ((Number(el.value) || 0) - 20) / 2;
+    const r = document.getElementById('plateRes');
+    if (!r) return;
+    if (side <= 0) { r.textContent = 'Barre à vide (20 kg)'; return; }
+    const out = [];
+    for (const pl of [25,20,15,10,5,2.5,1.25]) { while (side >= pl - 0.01) { out.push(pl + 'kg'); side -= pl; } }
+    r.textContent = 'Par côté : ' + (out.join(' + ') || '0 kg');
+  }
+  else if (act === 'calc-1rm') {
+    const w = Number(document.getElementById('rmW')?.value) || 0;
+    const r = Number(document.getElementById('rmR')?.value) || 1;
+    const out = document.getElementById('rmRes');
+    if (out) out.textContent = `1RM estimé : ${Math.round(w * (1 + r / 30))} kg`;
+  }
+});
+
+/* Initialisation immédiate non-bloquante */
+loadStore();
+render();
+initFirebase();
+</script>
+</body>
+</html>
