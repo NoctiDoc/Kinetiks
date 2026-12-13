@@ -1,37 +1,24 @@
 // ============================================================================
-// Kinetiks Pro — Moteur Médias 100 % Open Source (0 clé API)
+// Kinetiks Pro — Moteur Médias 100 % Open Source (0 clé API, 0 erreur CORS)
 // - free-exercise-db via jsDelivr (catalogue 873 exos mis en cache 30j + boucle 0.jpg <-> 1.jpg)
-// - Mode optionnel GIFs dessin via oss.exercisedb.dev (filtrage strict + repli instantané)
-// - 1 seul timer global pour la boucle synchronisée + repli SVG muscle garanti
+// - 1 seul timer global pour la boucle synchronisée
+// - Shimmer de chargement propre (zéro vignette noire) + repli SVG muscle garanti
 // ============================================================================
 
 import { MUSCLE_GROUPS, WORKOUT_PROGRAM } from './data.js';
 
 const FREE_DB_CATALOG_URL = 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/dist/exercises.json';
 const FREE_DB_IMG_BASE = 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises';
-const OSS_GIF_API_BASE = 'https://oss.exercisedb.dev/api/v1/exercises/search';
 
 const CATALOG_LS_KEY = 'kinetiks_freedb_catalog_v1';
-const GIF_CACHE_LS_KEY = 'kinetiks_gif_cache_v1';
 const CATALOG_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours
 
 let catalogList = null;
 let catalogById = null;
 let catalogPromise = null;
-let gifCache = {};
 let globalFrame = 0;
 let loopTimer = null;
 
-try {
-  const savedGifs = localStorage.getItem(GIF_CACHE_LS_KEY);
-  if (savedGifs) gifCache = JSON.parse(savedGifs) || {};
-} catch {
-  gifCache = {};
-}
-
-// ----------------------------------------------------------------------------
-// 1 seul timer global pour toutes les boucles 0.jpg <-> 1.jpg de la page
-// ----------------------------------------------------------------------------
 export function startGlobalMediaLoop() {
   if (loopTimer) return;
   loopTimer = setInterval(() => {
@@ -43,9 +30,6 @@ export function startGlobalMediaLoop() {
   }, 1150);
 }
 
-// ----------------------------------------------------------------------------
-// Chargement & cache 30 jours du catalogue open source (873 exercices)
-// ----------------------------------------------------------------------------
 function buildOfflineCatalogFallback() {
   const items = [];
   const seen = new Set();
@@ -100,7 +84,6 @@ export async function ensureCatalogLoaded() {
   if (catalogList && catalogList.length > 200) return catalogList;
   if (catalogPromise) return catalogPromise;
 
-  // Vérifie cache localStorage (30j)
   try {
     const raw = localStorage.getItem(CATALOG_LS_KEY);
     if (raw) {
@@ -154,7 +137,6 @@ function normalizeStr(s) {
     .trim();
 }
 
-// Résout un ID free-exercise-db contre le catalogue live (zéro doublon avec siblingIds)
 export function resolveFreeDbEntry(variant, primaryMuscleKey = 'chest', excludeIds = new Set()) {
   const id = variant?.freeDbId;
   if (catalogById && id && catalogById.has(id)) {
@@ -199,59 +181,6 @@ export function getFreeDbImageUrls(variant, primaryMuscleKey = 'chest', excludeI
   };
 }
 
-// ----------------------------------------------------------------------------
-// Mode optionnel GIFs Dessin via oss.exercisedb.dev (filtrage strict, 0 clé)
-// ----------------------------------------------------------------------------
-const STOP_WORDS = new Set(['the', 'and', 'with', 'for', 'one', 'arm', 'machine', 'seated', 'standing']);
-
-function isStrictGifMatch(query, candidateName) {
-  const qTokens = normalizeStr(query).split(' ').filter((t) => t.length > 2 && !STOP_WORDS.has(t));
-  const cNorm = normalizeStr(candidateName);
-  if (!qTokens.length) return true;
-  let hits = 0;
-  for (const tok of qTokens) {
-    if (cNorm.includes(tok)) hits++;
-  }
-  return hits >= Math.max(1, Math.ceil(qTokens.length * 0.5));
-}
-
-export async function fetchOssGifUrl(variant) {
-  const query = variant?.gifQuery || variant?.searchKey || variant?.name || '';
-  const cacheKey = normalizeStr(query);
-  if (!cacheKey) return null;
-
-  if (gifCache[cacheKey] !== undefined) {
-    return gifCache[cacheKey];
-  }
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(`${OSS_GIF_API_BASE}?q=${encodeURIComponent(query)}&limit=8`, {
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const payload = await res.json();
-    const list = payload?.data?.exercises || payload?.data || payload?.exercises || [];
-    const match = Array.isArray(list)
-      ? list.find((item) => item?.gifUrl && isStrictGifMatch(query, item.name || ''))
-      : null;
-
-    const gifUrl = match?.gifUrl || null;
-    gifCache[cacheKey] = gifUrl;
-    try {
-      localStorage.setItem(GIF_CACHE_LS_KEY, JSON.stringify(gifCache));
-    } catch {}
-    return gifUrl;
-  } catch {
-    return null;
-  }
-}
-
-// ----------------------------------------------------------------------------
-// Vignette SVG de repli par muscle (garantit zéro icône [?] cassée)
-// ----------------------------------------------------------------------------
 export function renderMuscleFallbackHTML(muscleKey = 'chest', label = '') {
   const mg = MUSCLE_GROUPS[muscleKey] || MUSCLE_GROUPS.chest;
   return `
@@ -264,82 +193,67 @@ export function renderMuscleFallbackHTML(muscleKey = 'chest', label = '') {
   `;
 }
 
-// Génère le markup d'aperçu média (Boucle OSS ou GIF Dessin + repli automatique)
-export function renderExerciseMediaHTML(variant, primaryMuscleKey = 'chest', mediaMode = 'oss-loop', excludeIds = new Set()) {
+export function renderExerciseMediaHTML(variant, primaryMuscleKey = 'chest', _mode = 'oss-loop', excludeIds = new Set()) {
   const { url0, url1 } = getFreeDbImageUrls(variant, primaryMuscleKey, excludeIds);
-  const mgLabel = MUSCLE_GROUPS[primaryMuscleKey]?.label || 'Exercice';
-  const gifQuery = variant?.gifQuery || variant?.searchKey || variant?.name || '';
-  const cachedGif = mediaMode === 'gif-draw' ? gifCache[normalizeStr(gifQuery)] : null;
-
-  if (mediaMode === 'gif-draw' && cachedGif) {
-    return `
-      <div class="media-loop-box" data-loop="gif" data-gif-query="${escapeAttr(gifQuery)}" data-fallback0="${escapeAttr(url0)}" data-fallback1="${escapeAttr(url1)}" data-muscle="${escapeAttr(primaryMuscleKey)}">
-        <img class="frame-0" src="${escapeAttr(cachedGif)}" alt="${escapeAttr(variant.name)}" loading="lazy" decoding="async" data-media-img="gif">
-      </div>
-    `;
-  }
-
+  const searchKey = variant?.searchKey || variant?.name || '';
   return `
-    <div class="media-loop-box" data-loop="oss" data-frame="${globalFrame}" data-want-gif="${mediaMode === 'gif-draw' ? '1' : '0'}" data-gif-query="${escapeAttr(gifQuery)}" data-muscle="${escapeAttr(primaryMuscleKey)}">
+    <div class="media-loop-box is-loading" data-loop="oss" data-frame="${globalFrame}" data-muscle="${escapeAttr(primaryMuscleKey)}" data-search="${escapeAttr(searchKey)}">
       <img class="frame-0" src="${escapeAttr(url0)}" alt="${escapeAttr(variant.name)}" loading="lazy" decoding="async" data-media-img="0">
       <img class="frame-1" src="${escapeAttr(url1)}" alt="" loading="lazy" decoding="async" data-media-img="1">
     </div>
   `;
 }
 
-// Attache les replis propres sur erreur image & charge les GIFs dessin si mode actif
-export function hydrateMediaBoxes(rootEl, mediaMode = 'oss-loop') {
+export function hydrateMediaBoxes(rootEl) {
   if (!rootEl) return;
   const boxes = rootEl.querySelectorAll('.media-loop-box');
 
   boxes.forEach((box) => {
     const muscleKey = box.dataset.muscle || 'chest';
-    const imgs = box.querySelectorAll('img');
+    const img0 = box.querySelector('img.frame-0');
+    const img1 = box.querySelector('img.frame-1');
 
-    imgs.forEach((img) => {
-      if (img.dataset.bound) return;
+    if (img0 && img0.complete && img0.naturalWidth > 0) {
+      box.classList.remove('is-loading');
+    }
+
+    [img0, img1].forEach((img) => {
+      if (!img || img.dataset.bound) return;
       img.dataset.bound = '1';
-      img.addEventListener('error', () => {
-        if (img.dataset.mediaImg === 'gif' && box.dataset.fallback0) {
-          // Repli immédiat GIF -> free-exercise-db
-          box.dataset.loop = 'oss';
-          box.dataset.frame = String(globalFrame);
-          box.innerHTML = `
-            <img class="frame-0" src="${escapeAttr(box.dataset.fallback0)}" alt="" loading="lazy" data-media-img="0">
-            <img class="frame-1" src="${escapeAttr(box.dataset.fallback1 || box.dataset.fallback0)}" alt="" loading="lazy" data-media-img="1">
-          `;
-          hydrateMediaBoxes(box.parentElement, 'oss-loop');
-          return;
+
+      img.addEventListener('load', () => {
+        if (img.dataset.mediaImg === '0') {
+          box.classList.remove('is-loading');
         }
+      });
+
+      img.addEventListener('error', () => {
         if (img.dataset.mediaImg === '1') {
           img.style.display = 'none';
           return;
         }
-        // Repli final : vignette SVG muscle propre
+        // Tentative de secours via recherche catalogue live si non déjà tenté
+        if (!box.dataset.retried && catalogList && catalogList.length > 200) {
+          box.dataset.retried = '1';
+          const fallbackEntry = resolveFreeDbEntry({ searchKey: box.dataset.search || '' }, muscleKey);
+          if (fallbackEntry && fallbackEntry.images?.[0]) {
+            const newUrl0 = `${FREE_DB_IMG_BASE}/${fallbackEntry.images[0]}`;
+            if (newUrl0 !== img.src) {
+              img.src = newUrl0;
+              if (img1 && fallbackEntry.images[1]) {
+                img1.src = `${FREE_DB_IMG_BASE}/${fallbackEntry.images[1]}`;
+              }
+              return;
+            }
+          }
+        }
+        box.classList.remove('is-loading');
         box.innerHTML = renderMuscleFallbackHTML(muscleKey);
       });
     });
-
-    if (mediaMode === 'gif-draw' && box.dataset.wantGif === '1' && !box.dataset.gifRequested) {
-      box.dataset.gifRequested = '1';
-      const q = box.dataset.gifQuery || '';
-      const f0 = box.querySelector('img.frame-0')?.src || '';
-      const f1 = box.querySelector('img.frame-1')?.src || f0;
-      fetchOssGifUrl({ gifQuery: q }).then((gifUrl) => {
-        if (!gifUrl || !document.body.contains(box)) return;
-        box.dataset.loop = 'gif';
-        box.dataset.fallback0 = f0;
-        box.dataset.fallback1 = f1;
-        box.innerHTML = `<img class="frame-0" src="${escapeAttr(gifUrl)}" alt="" loading="lazy" data-media-img="gif">`;
-        hydrateMediaBoxes(box.parentElement, 'gif-draw');
-      });
-    }
   });
 }
 
-// ----------------------------------------------------------------------------
-// Recherche dans le catalogue 873 exercices pour la modale d'édition ✎
-// ----------------------------------------------------------------------------
 export function searchCatalogByMuscle(muscleKey, query = '', excludeIds = new Set(), limit = 40) {
   const list = getCatalogSync();
   const allowedMuscles = new Set(MUSCLE_GROUPS[muscleKey]?.freeDbMuscles || []);

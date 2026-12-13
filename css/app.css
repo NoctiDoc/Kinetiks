@@ -1223,12 +1223,18 @@ input:focus, select:focus, textarea:focus {
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--border);
-  max-height: 210px;
+  background: #0B0F17;
+  max-height: 250px;
 }
 
 .live-media-hero .media-loop-box {
-  aspect-ratio: 16 / 9;
-  max-height: 210px;
+  aspect-ratio: 16 / 10;
+  max-height: 250px;
+}
+
+.live-media-hero .media-loop-box img {
+  object-fit: contain;
+  background: #0B0F17;
 }
 
 /* Set Rows — Strict 44x44 right-aligned check button, zero overflow */
@@ -1846,7 +1852,8 @@ input:focus, select:focus, textarea:focus {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(var(--bottom-nav-h) + 14px + env(safe-area-inset-bottom));
+  top: calc(var(--top-bar-h) + 10px + env(safe-area-inset-top));
+  bottom: auto;
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -2007,7 +2014,8 @@ input:focus, select:focus, textarea:focus {
   }
 
   .toast-container {
-    bottom: 24px;
+    top: calc(var(--top-bar-h) + 14px);
+    bottom: auto;
   }
 }
 /* ---------- 3D Anatomical Body Heatmap Stage (Studio 3D Style) ---------- */
@@ -2289,4 +2297,191 @@ input:focus, select:focus, textarea:focus {
   .body3d-stage {
     height: 460px;
   }
+}
+/* ---------- V2 UX Fixes: Shimmer, Compact Mode, Tall Chart & Studio 2.5D ---------- */
+
+.media-loop-box.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, #0D121B 20%, #192232 50%, #0D121B 80%);
+  background-size: 200% 100%;
+  animation: mediaShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes mediaShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Mode Vue Compact pour scan rapide en salle */
+body.media-compact .variant-card .media-loop-box {
+  aspect-ratio: 16 / 9;
+  max-height: 62px;
+}
+
+body.media-compact .live-media-hero {
+  max-height: 150px;
+}
+
+body.media-compact .live-media-hero .media-loop-box {
+  max-height: 150px;
+}
+
+.chart-box-tall {
+  min-height: 330px;
+}
+
+.chart-box-tall canvas {
+  max-height: 360px !important;
+}
+
+/* Studio 2.5D Ecorché + 3D CSS Perspective Flip */
+.ecorche-3d-stage {
+  width: 100%;
+  height: 100%;
+  perspective: 1100px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 0 46px;
+}
+
+.ecorche-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ecorche-flipper.is-back {
+  transform: rotateY(180deg);
+}
+
+.ecorche-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.ecorche-back {
+  transform: rotateY(180deg);
+}
+
+.ecorche-svg {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.65));
+}
+
+.ecorche-duo {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 36px 4px 52px;
+  align-items: center;
+  justify-items: center;
+}
+
+.ecorche-duo-col {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ecorche-side-tag {
+  position: absolute;
+  top: 0;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.ec-muscle-pair {
+  cursor: pointer;
+}
+
+.ec-muscle {
+  stroke: rgba(7, 9, 13, 0.85);
+  stroke-width: 1.2;
+  transition: fill 0.45s ease, opacity 0.22s ease, stroke 0.2s ease;
+}
+
+.ec-muscle-fiber,
+.ec-muscle-shade {
+  pointer-events: none;
+}
+
+.ec-muscle-pair:hover .ec-muscle {
+  filter: brightness(1.18);
+}
+
+.ec-muscle.is-selected {
+  stroke: #FFFFFF;
+  stroke-width: 2.1;
+}
+
+.ec-muscle.is-dimmed {
+  opacity: 0.34;
+}
+
+.cam-pill-glb {
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #BAE6FD;
+}
+/* ---------- V3 Z-Anatomy 3D Loading Pill & Attribution ---------- */
+.body3d-loading-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  min-width: 215px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(7, 9, 13, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--amber-border);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.body3d-loading-bar {
+  margin-top: 7px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.body3d-loading-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--amber), var(--green));
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.body3d-credit {
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: center;
 }

@@ -1,531 +1,328 @@
 // ============================================================================
-// Kinetiks Pro — Moteur Anatomique 3D WebGL (Three.js ESM + Écorché Sculpté)
-// - 36 chefs musculaires 3D paramétriques regroupés en 12 groupes Kinetiks Pro
-// - Texture procédurale de fibres musculaires striées (Canvas2D, 0 image externe)
-// - Morphing fluide des couleurs/glow (Récupération / Volume / Force)
-// - Orbit tactile 360° respectant le scroll vertical iOS + Raycasting clic muscle
-// - Repli automatique 2.5D SVG sculpté haute définition si WebGL indisponible
+// Kinetiks Pro — Moteur Anatomique 3D Médical Z-Anatomy (male.glb + manifest.json)
+// - Charge automatiquement ./assets/anatomy/male.glb (126 régions musculaires réelles,
+//   normales 2K fibres musculaires préservées, compression Meshopt)
+// - Cartographie exacte 126 régions Z-Anatomy -> 12 groupes musculaires Kinetiks Pro
+// - Rendu instantané Studio 2.5D pendant le premier chargement du .glb + progression en %
+// - Cache RAM + Cache Service Worker hors-ligne pour un affichage quasi-instantané ensuite
+// - Orbit 360° tactile iOS-safe, presets Face/Dos/3-4/Auto, morphing 60fps Récup/Volume/Force
 // ============================================================================
 
-const THREE_CDN_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+const DEFAULT_MANIFEST_URL = './assets/anatomy/manifest.json';
+const DEFAULT_GLB_URL = './assets/anatomy/male.glb';
 
-let threeModulePromise = null;
-function loadThree() {
-  if (!threeModulePromise) {
-    threeModulePromise = import(THREE_CDN_URL);
-  }
-  return threeModulePromise;
-}
+const GLB_IDB_NAME = 'kinetiks_pro_glb_store';
+const GLB_IDB_STORE = 'models';
+const GLB_IDB_KEY = 'customBodyGlb';
 
-// ----------------------------------------------------------------------------
-// Génération procédurale d'une texture striée de fibres musculaires (512x512)
-// ----------------------------------------------------------------------------
-function createMuscleFiberTexture(THREE) {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
+// Cache mémoire inter-onglets (évite tout re-téléchargement quand on revient sur Accueil)
+let cachedManifest = null;
+let cachedDefaultGlbBuffer = null;
+let threeBundlePromise = null;
 
-  // Base neutre gris moyen
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, size, size);
-
-  // Faisceaux longitudinaux + micro-stries de fibres musculaires
-  for (let x = 0; x < size; x += 3) {
-    const wave = Math.sin((x / size) * Math.PI * 26) * 28 + Math.sin((x / size) * Math.PI * 72) * 14;
-    const v = Math.max(28, Math.min(230, Math.round(128 + wave)));
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(x, 0, 3, size);
-  }
-
-  // Subtiles variations tendineuses aux extrémités haut/bas (v=0 et v=1)
-  const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0.0, 'rgba(215,220,230,0.48)');
-  grad.addColorStop(0.14, 'rgba(128,128,128,0.0)');
-  grad.addColorStop(0.86, 'rgba(128,128,128,0.0)');
-  grad.addColorStop(1.0, 'rgba(215,220,230,0.48)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(2, 1);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// ----------------------------------------------------------------------------
-// Générateur de maillage anatomique lissé le long d'une spline 3D (Catmull-Rom)
-// Permet de sculpter des ventres musculaires réalistes (fusiformes, éventails)
-// ----------------------------------------------------------------------------
-function createSculptedLoftGeometry(THREE, ctrlPoints, ctrlRadii, options = {}) {
-  const lengthSegs = options.lengthSegs || 22;
-  const radialSegs = options.radialSegs || 16;
-  const capEnds = options.capEnds !== false;
-  const flattenZ = options.flattenZ || 1.0;
-
-  const curvePts = ctrlPoints.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
-  const curve = new THREE.CatmullRomCurve3(curvePts, false, 'centripetal', 0.5);
-
-  const rCurveX = new THREE.CatmullRomCurve3(
-    ctrlRadii.map((r, i) => new THREE.Vector3(i / Math.max(1, ctrlRadii.length - 1), r[0], r[1]))
-  );
-
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  const upRefA = new THREE.Vector3(0, 0, 1);
-  const upRefB = new THREE.Vector3(1, 0, 0);
-  const normal = new THREE.Vector3();
-  const binormal = new THREE.Vector3();
-  const pos = new THREE.Vector3();
-
-  // Anneaux le long du muscle
-  for (let i = 0; i <= lengthSegs; i++) {
-    const t = i / lengthSegs;
-    const center = curve.getPoint(t);
-    const tangent = curve.getTangent(t).normalize();
-    const rSample = rCurveX.getPoint(t);
-
-    // Taper doux aux extrémités si capEnds pour un rendu tendineux naturel
-    let endScale = 1.0;
-    if (capEnds) {
-      if (i === 0 || i === lengthSegs) endScale = 0.08;
-      else if (i === 1 || i === lengthSegs - 1) endScale = 0.62;
-    }
-
-    const rx = Math.max(0.0015, rSample.y * endScale);
-    const rz = Math.max(0.0015, rSample.z * endScale * flattenZ);
-
-    const ref = Math.abs(tangent.z) < 0.85 ? upRefA : upRefB;
-    normal.crossVectors(ref, tangent).normalize();
-    binormal.crossVectors(tangent, normal).normalize();
-
-    for (let j = 0; j <= radialSegs; j++) {
-      const u = j / radialSegs;
-      const angle = u * Math.PI * 2;
-      const ca = Math.cos(angle);
-      const sa = Math.sin(angle);
-
-      pos.copy(center)
-        .addScaledVector(normal, ca * rx)
-        .addScaledVector(binormal, sa * rz);
-
-      positions.push(pos.x, pos.y, pos.z);
-      uvs.push(u, t);
-    }
-  }
-
-  const ringStride = radialSegs + 1;
-  for (let i = 0; i < lengthSegs; i++) {
-    for (let j = 0; j < radialSegs; j++) {
-      const a = i * ringStride + j;
-      const b = (i + 1) * ringStride + j;
-      const c = (i + 1) * ringStride + (j + 1);
-      const d = i * ringStride + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// ----------------------------------------------------------------------------
-// Définition anatomique complète (Homme athlétique 1,90 m — coordonnées normalisées)
-// Corps central graphite sombre + 36 chefs musculaires sculptés (12 groupes)
-// ----------------------------------------------------------------------------
-function buildAnatomicalBody(THREE, fiberTexture) {
-  const root = new THREE.Group();
-
-  // Matériau graphite mat pour le squelette/fascia/tête/mains/pieds (style Tekio / Écorché studio)
-  const baseMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#1B222E'),
-    roughness: 0.56,
-    metalness: 0.14,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.5,
-    emissive: new THREE.Color('#090D14'),
-    emissiveIntensity: 0.3
-  });
-
-  const jointMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#151B24'),
-    roughness: 0.68,
-    metalness: 0.18
-  });
-
-  const addBasePart = (pts, rads, bilateral = false, mat = baseMat, opts = {}) => {
-    const sides = bilateral ? [-1, 1] : [1];
-    for (const s of sides) {
-      const p = bilateral ? pts.map(([x, y, z]) => [x * s, y, z]) : pts;
-      const mesh = new THREE.Mesh(createSculptedLoftGeometry(THREE, p, rads, opts), mat);
-      mesh.castShadow = false;
-      mesh.receiveShadow = true;
-      mesh.userData = { isBase: true };
-      root.add(mesh);
-    }
-  };
-
-  // --- 1. TÊTE SCULPTÉE (crâne, mâchoire, cou, oreilles) ---
-  addBasePart(
-    [[0, 0.935, -0.005], [0, 0.875, 0.006], [0, 0.80, 0.020], [0, 0.735, 0.024], [0, 0.695, 0.010]],
-    [[0.024, 0.028], [0.072, 0.090], [0.068, 0.088], [0.052, 0.074], [0.024, 0.036]],
-    false, baseMat, { lengthSegs: 20, radialSegs: 20 }
-  );
-  // Arcade sourcilière / nez subtil
-  const brow = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), baseMat);
-  brow.scale.set(1.06, 0.52, 0.75);
-  brow.position.set(0, 0.82, 0.044);
-  root.add(brow);
-  // Oreilles discrètes
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 10), jointMat);
-    ear.scale.set(0.45, 1.35, 0.75);
-    ear.position.set(0.070 * s, 0.805, -0.004);
-    root.add(ear);
-  }
-  // Cou + tendons sterno-cléido-mastoïdiens
-  addBasePart(
-    [[0, 0.715, -0.008], [0, 0.64, -0.006], [0, 0.565, -0.002]],
-    [[0.046, 0.048], [0.050, 0.052], [0.074, 0.066]],
-    false, baseMat, { capEnds: false }
-  );
-  addBasePart(
-    [[0.034, 0.70, -0.015], [0.028, 0.635, 0.022], [0.012, 0.575, 0.048]],
-    [[0.010, 0.010], [0.013, 0.013], [0.009, 0.009]],
-    true, jointMat
-  );
-
-  // --- 2. CAGE THORACIQUE, TRONC & BASSIN (fascia interne sans aucun jour) ---
-  addBasePart(
-    [[0, 0.575, -0.012], [0, 0.46, -0.004], [0, 0.32, -0.008], [0, 0.17, -0.004], [0, 0.04, -0.006], [0, -0.065, -0.008]],
-    [[0.158, 0.088], [0.162, 0.104], [0.132, 0.092], [0.122, 0.086], [0.134, 0.088], [0.092, 0.070]],
-    false, baseMat, { lengthSegs: 26, radialSegs: 22 }
-  );
-  // Clavicules apparentes (relief studio)
-  addBasePart(
-    [[0.012, 0.558, 0.072], [0.095, 0.562, 0.064], [0.175, 0.565, 0.016]],
-    [[0.011, 0.009], [0.012, 0.010], [0.013, 0.011]],
-    true, jointMat
-  );
-
-  // --- 3. ÂME INTERNE DES BRAS, COUDES & MAINS ---
-  addBasePart(
-    [[0.195, 0.52, -0.005], [0.238, 0.42, -0.002], [0.264, 0.28, -0.002], [0.282, 0.165, 0.0]],
-    [[0.036, 0.036], [0.040, 0.038], [0.035, 0.034], [0.030, 0.028]],
-    true, jointMat, { capEnds: false }
-  );
-  addBasePart(
-    [[0.282, 0.17, 0.0], [0.312, 0.06, 0.014], [0.344, -0.075, 0.022]],
-    [[0.028, 0.026], [0.028, 0.026], [0.019, 0.015]],
-    true, jointMat, { capEnds: false }
-  );
-  // Mains sculptées (paume + doigts fuselés)
-  addBasePart(
-    [[0.345, -0.075, 0.022], [0.362, -0.132, 0.026], [0.369, -0.205, 0.020]],
-    [[0.020, 0.012], [0.029, 0.014], [0.018, 0.007]],
-    true, baseMat
-  );
-  // Pouce
-  addBasePart(
-    [[0.342, -0.098, 0.030], [0.336, -0.135, 0.046], [0.338, -0.162, 0.052]],
-    [[0.009, 0.008], [0.008, 0.008], [0.005, 0.005]],
-    true, baseMat
-  );
-
-  // --- 4. ÂME INTERNE DES CUISSES, GENOUX, TIBIAS & PIEDS ---
-  addBasePart(
-    [[0.098, -0.02, -0.004], [0.108, -0.24, 0.0], [0.108, -0.48, 0.006]],
-    [[0.072, 0.068], [0.064, 0.064], [0.046, 0.048]],
-    true, jointMat, { capEnds: false }
-  );
-  // Rotules sculptées (détail anatomique fort)
-  for (const s of [-1, 1]) {
-    const patella = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 12), baseMat);
-    patella.scale.set(0.95, 1.15, 0.65);
-    patella.position.set(0.106 * s, -0.495, 0.046);
-    root.add(patella);
-  }
-  // Tibia / cheville
-  addBasePart(
-    [[0.108, -0.48, 0.006], [0.108, -0.66, 0.004], [0.108, -0.865, -0.002]],
-    [[0.044, 0.046], [0.036, 0.040], [0.027, 0.030]],
-    true, baseMat, { capEnds: false }
-  );
-  // Pieds sculptés
-  addBasePart(
-    [[0.108, -0.875, -0.024], [0.112, -0.902, 0.042], [0.118, -0.912, 0.118]],
-    [[0.028, 0.024], [0.037, 0.020], [0.034, 0.011]],
-    true, baseMat
-  );
-
-  // --- 5. MATÉRIAUX PAR GROUPE MUSCULAIRE (12 groupes, transitions animées) ---
-  const muscleGroups3D = {};
-  const muscleKeys = [
-    'chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes',
-    'biceps', 'triceps', 'traps', 'abs', 'calves', 'forearms'
-  ];
-
-  for (const key of muscleKeys) {
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#10B981'),
-      emissive: new THREE.Color('#10B981'),
-      emissiveIntensity: 0.24,
-      roughness: 0.42,
-      metalness: 0.08,
-      clearcoat: 0.32,
-      clearcoatRoughness: 0.35,
-      bumpMap: fiberTexture,
-      bumpScale: 0.0085
+async function loadThreeBundle() {
+  if (!threeBundlePromise) {
+    threeBundlePromise = Promise.all([
+      import('three'),
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+      import('three/addons/environments/RoomEnvironment.js')
+    ]).then(async ([THREE, gltfMod, meshoptMod, envMod]) => {
+      const MeshoptDecoder = meshoptMod.MeshoptDecoder || meshoptMod.default;
+      if (MeshoptDecoder && MeshoptDecoder.ready) {
+        await MeshoptDecoder.ready;
+      }
+      return {
+        THREE,
+        GLTFLoader: gltfMod.GLTFLoader,
+        MeshoptDecoder,
+        RoomEnvironment: envMod.RoomEnvironment
+      };
+    }).catch((err) => {
+      threeBundlePromise = null;
+      throw err;
     });
-    muscleGroups3D[key] = {
-      key,
-      material: mat,
-      meshes: [],
-      targetColor: new THREE.Color('#10B981'),
-      targetEmissive: new THREE.Color('#10B981'),
-      targetEmissiveIntensity: 0.24
+  }
+  return threeBundlePromise;
+}
+
+// ----------------------------------------------------------------------------
+// IndexedDB pour un éventuel .glb custom importé manuellement
+// ----------------------------------------------------------------------------
+function openGlbIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB indisponible'));
+    const req = indexedDB.open(GLB_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(GLB_IDB_STORE)) {
+        req.result.createObjectStore(GLB_IDB_STORE);
+      }
     };
-  }
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
 
-  const addMuscle = (groupKey, pts, rads, bilateral = true, opts = {}) => {
-    const grp = muscleGroups3D[groupKey];
-    const sides = bilateral ? [-1, 1] : [1];
-    for (const s of sides) {
-      const p = bilateral ? pts.map(([x, y, z]) => [x * s, y, z]) : pts;
-      const geo = createSculptedLoftGeometry(THREE, p, rads, { lengthSegs: 20, radialSegs: 16, ...opts });
-      const mesh = new THREE.Mesh(geo, grp.material);
-      mesh.userData = { muscleKey: groupKey, side: s < 0 ? 'left' : 'right' };
-      root.add(mesh);
-      grp.meshes.push(mesh);
+export async function saveCustomGlbBuffer(arrayBuffer, fileName = 'custom.glb') {
+  const db = await openGlbIdb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(GLB_IDB_STORE, 'readwrite');
+    tx.objectStore(GLB_IDB_STORE).put({ buffer: arrayBuffer, fileName, ts: Date.now() }, GLB_IDB_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+
+export async function loadCustomGlbBuffer() {
+  try {
+    const db = await openGlbIdb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(GLB_IDB_STORE, 'readonly');
+      const req = tx.objectStore(GLB_IDB_STORE).get(GLB_IDB_KEY);
+      req.onsuccess = () => { db.close(); resolve(req.result || null); };
+      req.onerror = () => { db.close(); resolve(null); };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearCustomGlbBuffer() {
+  try {
+    const db = await openGlbIdb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(GLB_IDB_STORE, 'readwrite');
+      tx.objectStore(GLB_IDB_STORE).delete(GLB_IDB_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    });
+  } catch {}
+}
+
+// ----------------------------------------------------------------------------
+// Cartographie exacte 18 familles Z-Anatomy (126 régions) -> 12 groupes Kinetiks Pro
+// ----------------------------------------------------------------------------
+const ATLAS_FAMILY_TO_KINETIKS = {
+  chest: 'chest',
+  'front-shoulders': 'shoulders',
+  'rear-shoulders': 'shoulders',
+  traps: 'traps',
+  'traps-middle': 'traps',
+  lats: 'back',
+  lowerback: 'back',
+  abdominals: 'abs',
+  obliques: 'abs',
+  biceps: 'biceps',
+  triceps: 'triceps',
+  forearms: 'forearms',
+  glutes: 'glutes',
+  quads: 'quads',
+  adductors: 'quads',
+  hamstrings: 'hamstrings',
+  calves: 'calves',
+  tibialis: 'calves'
+};
+
+function mapAtlasRegionToKinetiks(region) {
+  if (!region) return null;
+  // Grand rond (teres major) appartient biomécaniquement au dos/tirage
+  if (region.region === 'teres-major-muscle') return 'back';
+  return ATLAS_FAMILY_TO_KINETIKS[region.muscle] || null;
+}
+
+const FALLBACK_NAME_RULES = [
+  { key: 'chest', re: /pectoral|chest/i },
+  { key: 'shoulders', re: /deltoid|supraspinatus|infraspinatus|teres-minor/i },
+  { key: 'traps', re: /trapez/i },
+  { key: 'back', re: /latissim|teres-major|iliocost|longissim|spinalis|rhomboid|erector/i },
+  { key: 'abs', re: /rectus-abdom|obliqu/i },
+  { key: 'biceps', re: /biceps-brach|brachialis/i },
+  { key: 'triceps', re: /triceps/i },
+  { key: 'forearms', re: /brachiorad|flexor-carp|extensor-carp|extensor-digit|flexor-digit|pronator|supinator|palmaris|pollicis/i },
+  { key: 'glutes', re: /glute|tensor-fasc/i },
+  { key: 'quads', re: /rectus-femor|vastus-|adductor|gracilis|pectineus|sartorius/i },
+  { key: 'hamstrings', re: /biceps-femor|semimembran|semitendin/i },
+  { key: 'calves', re: /gastrocnem|soleus|tibialis|achilles/i }
+];
+
+function classifyMeshByName(name) {
+  const s = String(name || '').toLowerCase();
+  if (!s || s.startsWith('context-')) return null;
+  for (const r of FALLBACK_NAME_RULES) {
+    if (r.re.test(s)) return r.key;
+  }
+  return null;
+}
+
+// ----------------------------------------------------------------------------
+// Écorché Studio 2.5D léger affiché instantanément pendant le téléchargement du .glb
+// (ou en repli complet si WebGL est désactivé)
+// ----------------------------------------------------------------------------
+function mirrorPathX(d, cx = 150) {
+  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+/g);
+  if (!tokens) return d;
+  const out = [];
+  let cmd = '';
+  let argIdx = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (/^[A-Za-z]$/.test(t)) { cmd = t; argIdx = 0; out.push(t); continue; }
+    const num = parseFloat(t);
+    if (cmd === 'Z' || cmd === 'z') { out.push(t); continue; }
+    if (['M', 'L', 'T', 'C', 'S', 'Q'].includes(cmd)) {
+      out.push(String(argIdx % 2 === 0 ? Math.round((2 * cx - num) * 10) / 10 : num));
+    } else if (cmd === 'H') {
+      out.push(String(Math.round((2 * cx - num) * 10) / 10));
+    } else {
+      out.push(t);
     }
-  };
-
-  // === PECTORAUX (Faisceau claviculaire + Faisceau sternocostal en éventail) ===
-  addMuscle('chest',
-    [[0.015, 0.515, 0.094], [0.082, 0.502, 0.114], [0.152, 0.515, 0.082], [0.195, 0.510, 0.036]],
-    [[0.022, 0.014], [0.044, 0.028], [0.036, 0.024], [0.014, 0.012]]
-  );
-  addMuscle('chest',
-    [[0.016, 0.422, 0.100], [0.088, 0.428, 0.124], [0.152, 0.456, 0.090], [0.194, 0.494, 0.038]],
-    [[0.026, 0.016], [0.054, 0.032], [0.044, 0.026], [0.015, 0.012]]
-  );
-  // Bas pecs contour net
-  addMuscle('chest',
-    [[0.022, 0.382, 0.096], [0.092, 0.390, 0.112], [0.150, 0.428, 0.082]],
-    [[0.016, 0.012], [0.032, 0.022], [0.024, 0.016]]
-  );
-
-  // === ÉPAULES (Deltoïdes : antérieur, latéral, postérieur en goutte d'eau) ===
-  addMuscle('shoulders',
-    [[0.162, 0.562, 0.028], [0.220, 0.512, 0.040], [0.238, 0.442, 0.018], [0.232, 0.368, 0.008]],
-    [[0.018, 0.016], [0.038, 0.035], [0.034, 0.030], [0.012, 0.012]]
-  );
-  addMuscle('shoulders',
-    [[0.178, 0.572, -0.012], [0.238, 0.512, -0.010], [0.248, 0.442, -0.008], [0.238, 0.366, -0.004]],
-    [[0.020, 0.018], [0.043, 0.040], [0.036, 0.032], [0.014, 0.012]]
-  );
-  addMuscle('shoulders',
-    [[0.152, 0.552, -0.068], [0.214, 0.502, -0.058], [0.234, 0.440, -0.036], [0.232, 0.376, -0.016]],
-    [[0.016, 0.014], [0.036, 0.030], [0.030, 0.025], [0.012, 0.010]]
-  );
-
-  // === TRAPÈZES (Collier supérieur + losange moyen/inférieur) ===
-  addMuscle('traps',
-    [[0.038, 0.652, -0.042], [0.095, 0.594, -0.046], [0.168, 0.566, -0.022]],
-    [[0.020, 0.018], [0.038, 0.032], [0.022, 0.018]]
-  );
-  addMuscle('traps',
-    [[0.014, 0.592, -0.084], [0.066, 0.486, -0.104], [0.046, 0.362, -0.094], [0.010, 0.250, -0.076]],
-    [[0.018, 0.014], [0.048, 0.025], [0.036, 0.020], [0.012, 0.010]]
-  );
-
-  // === DOS / DORSAUX (Grand dorsal en V + Grand rond + Érecteurs spinaux) ===
-  addMuscle('back',
-    [[0.186, 0.462, -0.044], [0.170, 0.366, -0.078], [0.132, 0.244, -0.088], [0.068, 0.118, -0.078]],
-    [[0.022, 0.018], [0.056, 0.033], [0.054, 0.028], [0.024, 0.014]]
-  );
-  // Infraspinatus / Teres major
-  addMuscle('back',
-    [[0.084, 0.495, -0.094], [0.145, 0.468, -0.082], [0.194, 0.456, -0.046]],
-    [[0.024, 0.018], [0.038, 0.024], [0.020, 0.016]]
-  );
-  // Érecteurs du rachis (colonnes lombaires)
-  addMuscle('back',
-    [[0.036, 0.335, -0.086], [0.040, 0.200, -0.090], [0.035, 0.068, -0.082]],
-    [[0.020, 0.016], [0.027, 0.021], [0.022, 0.016]]
-  );
-
-  // === ABDOMINAUX & OBLIQUES (Grand droit 8-pack sculpté + Obliques externes) ===
-  const absPads = [
-    [0.352, 0.286, 0.035, 0.106],
-    [0.278, 0.210, 0.035, 0.112],
-    [0.202, 0.132, 0.033, 0.110],
-    [0.124, 0.008, 0.029, 0.104]
-  ];
-  for (const [y1, y2, w, zPeak] of absPads) {
-    addMuscle('abs',
-      [[0.038, y1, zPeak - 0.010], [0.040, (y1 + y2) / 2, zPeak], [0.034, y2, zPeak - 0.012]],
-      [[0.022, 0.010], [w, 0.019], [0.018, 0.010]],
-      true, { lengthSegs: 12, radialSegs: 12 }
-    );
+    argIdx++;
   }
-  // Obliques externes + Dentelés
-  addMuscle('abs',
-    [[0.130, 0.355, 0.044], [0.134, 0.225, 0.052], [0.134, 0.104, 0.048], [0.116, 0.006, 0.044]],
-    [[0.018, 0.026], [0.030, 0.046], [0.030, 0.044], [0.018, 0.026]]
-  );
+  return out.join(' ');
+}
 
-  // === BICEPS (Chef long + Chef court + Brachial) ===
-  addMuscle('biceps',
-    [[0.232, 0.432, 0.024], [0.258, 0.328, 0.035], [0.276, 0.228, 0.024], [0.284, 0.168, 0.012]],
-    [[0.016, 0.016], [0.034, 0.033], [0.026, 0.024], [0.012, 0.012]]
-  );
-  addMuscle('biceps',
-    [[0.214, 0.422, 0.020], [0.242, 0.325, 0.026], [0.268, 0.224, 0.018]],
-    [[0.014, 0.014], [0.026, 0.025], [0.016, 0.015]]
-  );
+const SILHOUETTE_PATH = `
+  M 150 22 C 164 22 173 33 173 50 C 173 63 168 74 162 80 L 164 96
+  C 174 103 192 108 212 114 C 226 119 235 130 237 148 C 240 166 244 188 249 212
+  C 254 234 261 256 266 278 C 271 294 275 308 273 324 C 271 334 264 338 260 331
+  C 256 322 254 308 250 296 C 243 272 234 246 226 222 C 221 206 216 190 212 174
+  C 208 186 203 206 199 224 C 196 242 197 262 201 282 C 206 308 209 338 205 372
+  C 202 396 196 416 193 434 C 197 458 197 488 190 520 C 186 538 183 552 184 562
+  C 188 570 194 576 191 582 C 186 588 172 588 166 582 C 163 576 164 564 164 554
+  C 161 524 157 488 159 452 C 160 434 159 418 156 398 C 154 374 153 346 151 316
+  L 149 316 C 147 346 146 374 144 398 C 141 418 140 434 141 452 C 143 488 139 524 136 554
+  C 136 564 137 576 134 582 C 128 588 114 588 109 582 C 106 576 112 570 116 562
+  C 117 552 114 538 110 520 C 103 488 103 458 107 434 C 104 416 98 396 95 372
+  C 91 338 94 308 99 282 C 103 262 104 242 101 224 C 97 206 92 186 88 174
+  C 84 190 79 206 74 222 C 66 246 57 272 50 296 C 46 308 44 322 40 331
+  C 36 338 29 334 27 324 C 25 308 29 294 34 278 C 39 256 46 234 51 212
+  C 56 188 60 166 63 148 C 65 130 74 119 88 114 C 108 108 126 103 136 96
+  L 138 80 C 132 74 127 63 127 50 C 127 33 136 22 150 22 Z
+`;
 
-  // === TRICEPS (Fer à cheval : chef latéral + chef long) ===
-  addMuscle('triceps',
-    [[0.234, 0.440, -0.024], [0.266, 0.348, -0.032], [0.282, 0.242, -0.024], [0.286, 0.172, -0.015]],
-    [[0.018, 0.016], [0.036, 0.032], [0.026, 0.022], [0.012, 0.012]]
-  );
-  addMuscle('triceps',
-    [[0.212, 0.448, -0.030], [0.244, 0.340, -0.038], [0.270, 0.236, -0.026], [0.282, 0.172, -0.016]],
-    [[0.016, 0.016], [0.034, 0.032], [0.026, 0.024], [0.012, 0.012]]
-  );
+const FRONT_25D = [
+  { key: 'traps', d: 'M 150 96 L 164 96 C 174 103 188 108 202 113 C 190 118 176 118 164 114 C 157 111 153 107 150 104 Z' },
+  { key: 'shoulders', d: 'M 203 114 C 221 118 232 129 235 148 C 236 161 232 172 223 177 C 216 170 212 157 210 144 C 208 132 206 122 203 114 Z' },
+  { key: 'chest', d: 'M 152 116 C 168 116 188 118 202 122 C 207 135 208 150 205 164 C 198 175 182 181 164 179 C 156 178 152 173 152 166 Z' },
+  { key: 'biceps', d: 'M 223 177 C 231 174 236 184 238 198 C 240 212 238 224 231 232 C 223 226 218 210 216 194 C 215 185 218 179 223 177 Z' },
+  { key: 'forearms', d: 'M 237 228 C 245 234 252 252 256 270 C 258 282 256 292 251 294 C 244 282 238 264 233 246 C 231 237 233 230 237 228 Z' },
+  { key: 'abs', d: 'M 152 184 C 162 184 171 186 174 194 C 175 202 171 208 162 209 L 152 209 Z' },
+  { key: 'abs', d: 'M 152 213 L 172 213 C 174 221 173 230 168 235 L 152 235 Z' },
+  { key: 'abs', d: 'M 152 239 L 170 239 C 171 248 169 258 164 263 L 152 263 Z' },
+  { key: 'abs', d: 'M 152 267 L 166 267 C 166 280 161 295 153 305 L 152 305 Z' },
+  { key: 'abs', d: 'M 178 192 C 186 196 194 214 196 234 C 197 254 195 272 188 286 C 178 280 173 266 173 246 C 174 226 175 206 178 192 Z' },
+  { key: 'quads', d: 'M 192 292 C 202 308 206 336 203 366 C 200 388 195 404 188 412 C 183 392 182 362 184 334 C 186 314 188 300 192 292 Z' },
+  { key: 'quads', d: 'M 172 296 C 180 296 186 312 186 340 C 186 368 182 396 176 414 C 169 398 166 372 166 344 C 166 318 168 302 172 296 Z' },
+  { key: 'quads', d: 'M 161 344 C 166 352 168 372 168 392 C 168 408 164 418 158 416 C 154 404 153 386 154 368 C 155 355 158 348 161 344 Z' },
+  { key: 'calves', d: 'M 189 448 C 194 460 194 484 190 508 C 187 524 183 534 180 532 C 179 514 180 492 183 472 C 185 460 187 452 189 448 Z' }
+];
 
-  // === AVANT-BRAS (Brachioradial + Fléchisseurs / Extenseurs) ===
-  addMuscle('forearms',
-    [[0.286, 0.205, 0.016], [0.314, 0.105, 0.026], [0.334, 0.012, 0.026], [0.348, -0.072, 0.024]],
-    [[0.022, 0.022], [0.034, 0.030], [0.024, 0.022], [0.014, 0.012]]
-  );
-  addMuscle('forearms',
-    [[0.284, 0.175, -0.010], [0.310, 0.088, -0.006], [0.332, -0.005, 0.008], [0.346, -0.072, 0.016]],
-    [[0.020, 0.018], [0.029, 0.026], [0.022, 0.020], [0.012, 0.010]]
-  );
+function render25DPlaceholderSVG(heatmapData, selectedMuscle) {
+  const muscles = heatmapData?.muscles || {};
+  const paths = FRONT_25D.map((item) => {
+    const col = muscles[item.key]?.color || '#10B981';
+    const dL = mirrorPathX(item.d, 150);
+    const cls = `ec-muscle ${selectedMuscle === item.key ? 'is-selected' : ''}`;
+    return `
+      <g class="ec-muscle-pair" data-ec-muscle="${item.key}">
+        <path class="${cls}" d="${item.d}" fill="${col}"/>
+        <path class="${cls}" d="${dL}" fill="${col}"/>
+      </g>
+    `;
+  }).join('');
 
-  // === FESSIERS (Grand fessier bombé + Moyen fessier latéral) ===
-  addMuscle('glutes',
-    [[0.076, 0.084, -0.072], [0.088, -0.008, -0.114], [0.086, -0.102, -0.096], [0.088, -0.152, -0.056]],
-    [[0.038, 0.024], [0.074, 0.054], [0.066, 0.044], [0.028, 0.018]]
-  );
-  addMuscle('glutes',
-    [[0.128, 0.072, -0.040], [0.146, -0.005, -0.052], [0.144, -0.088, -0.038]],
-    [[0.026, 0.022], [0.042, 0.036], [0.026, 0.022]]
-  );
-
-  // === QUADRICEPS (Droit fémoral + Vaste externe + Vaste interne / VMO) ===
-  // Rectus femoris (central)
-  addMuscle('quads',
-    [[0.096, -0.012, 0.056], [0.108, -0.220, 0.092], [0.110, -0.392, 0.070], [0.106, -0.474, 0.044]],
-    [[0.024, 0.022], [0.044, 0.040], [0.034, 0.030], [0.015, 0.014]]
-  );
-  // Vastus lateralis (galbe externe puissant)
-  addMuscle('quads',
-    [[0.140, -0.035, 0.016], [0.158, -0.232, 0.028], [0.146, -0.394, 0.024], [0.126, -0.478, 0.016]],
-    [[0.028, 0.032], [0.048, 0.056], [0.040, 0.046], [0.016, 0.018]]
-  );
-  // Vastus medialis (goutte VMO au-dessus du genou interne)
-  addMuscle('quads',
-    [[0.066, -0.112, 0.026], [0.070, -0.282, 0.044], [0.076, -0.412, 0.050], [0.092, -0.478, 0.032]],
-    [[0.018, 0.020], [0.035, 0.036], [0.039, 0.036], [0.016, 0.016]]
-  );
-
-  // === ISCHIO-JAMBIERS (Biceps fémoral + Semi-tendineux) ===
-  addMuscle('hamstrings',
-    [[0.120, -0.102, -0.048], [0.132, -0.272, -0.066], [0.130, -0.422, -0.048], [0.122, -0.502, -0.026]],
-    [[0.028, 0.026], [0.042, 0.044], [0.032, 0.032], [0.014, 0.014]]
-  );
-  addMuscle('hamstrings',
-    [[0.072, -0.102, -0.048], [0.076, -0.272, -0.064], [0.082, -0.422, -0.046], [0.090, -0.502, -0.026]],
-    [[0.026, 0.024], [0.040, 0.042], [0.030, 0.030], [0.014, 0.014]]
-  );
-
-  // === MOLLETS (Jumeaux interne & externe en diamant + Soléaire) ===
-  addMuscle('calves',
-    [[0.094, -0.526, -0.022], [0.086, -0.630, -0.060], [0.098, -0.742, -0.040], [0.105, -0.844, -0.022]],
-    [[0.018, 0.016], [0.035, 0.038], [0.025, 0.024], [0.012, 0.012]]
-  );
-  addMuscle('calves',
-    [[0.122, -0.526, -0.020], [0.134, -0.622, -0.056], [0.120, -0.742, -0.038], [0.110, -0.844, -0.022]],
-    [[0.018, 0.016], [0.033, 0.036], [0.023, 0.022], [0.012, 0.012]]
-  );
-
-  return { root, muscleGroups3D };
+  return `
+    <div class="ecorche-3d-stage">
+      <svg class="ecorche-svg" viewBox="0 0 300 600" aria-label="Aperçu anatomique">
+        <defs>
+          <linearGradient id="ec_fb_body" x1="18%" y1="0%" x2="82%" y2="100%">
+            <stop offset="0%" stop-color="#333E52"/>
+            <stop offset="50%" stop-color="#1E2634"/>
+            <stop offset="100%" stop-color="#0D1119"/>
+          </linearGradient>
+        </defs>
+        <path d="${SILHOUETTE_PATH}" fill="url(#ec_fb_body)" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+        ${paths}
+      </svg>
+    </div>
+  `;
 }
 
 // ----------------------------------------------------------------------------
-// Socle orbital 3D lumineux sous les pieds (rappelle le plateau de la vidéo)
+// Fetch avec barre de progression en %
 // ----------------------------------------------------------------------------
-function buildOrbitalPedestal(THREE) {
-  const group = new THREE.Group();
-  group.position.y = -0.935;
+async function fetchArrayBufferWithProgress(url, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url}`);
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) throw new Error('Fichier .glb absent (réponse HTML)');
 
-  const ringOuter = new THREE.Mesh(
-    new THREE.RingGeometry(0.41, 0.425, 64),
-    new THREE.MeshBasicMaterial({ color: '#10B981', transparent: true, opacity: 0.34, side: THREE.DoubleSide })
-  );
-  ringOuter.rotation.x = -Math.PI / 2;
-  group.add(ringOuter);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) {
+    const buf = await res.arrayBuffer();
+    onProgress(100);
+    return buf;
+  }
 
-  const ringInner = new THREE.Mesh(
-    new THREE.RingGeometry(0.26, 0.268, 64),
-    new THREE.MeshBasicMaterial({ color: '#9BA7BD', transparent: true, opacity: 0.16, side: THREE.DoubleSide })
-  );
-  ringInner.rotation.x = -Math.PI / 2;
-  group.add(ringInner);
+  const reader = res.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    onProgress(Math.min(96, Math.round((loaded / total) * 96)));
+  }
 
-  const disc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.41, 48),
-    new THREE.MeshBasicMaterial({ color: '#0B1219', transparent: true, opacity: 0.55, side: THREE.DoubleSide })
-  );
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.y = -0.002;
-  group.add(disc);
-
-  return { group, ringOuter };
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (const ch of chunks) {
+    combined.set(ch, offset);
+    offset += ch.byteLength;
+  }
+  onProgress(100);
+  return combined.buffer;
 }
 
 // ----------------------------------------------------------------------------
-// Classe Contrôleur 3D (WebGL + Transitions Fluides + Repli 2.5D SVG Sculpté)
+// Classe Contrôleur 3D Médical Z-Anatomy (WebGL Three.js + Morphing temps réel)
 // ----------------------------------------------------------------------------
 export class Anatomy3DViewer {
   constructor(container, options = {}) {
     this.container = container;
     this.onSelectMuscle = options.onSelectMuscle || (() => {});
+    this.onEngineChange = options.onEngineChange || (() => {});
+    this.onLoadProgress = options.onLoadProgress || (() => {});
+
     this.selectedMuscle = null;
+    this.selectedRegionLabel = null;
     this.disposed = false;
-    this.isFallback = false;
+    this.currentData = null;
+    this.engineMode = 'loading'; // 'loading' | 'glb3d' | 'fallback25d'
 
     this.THREE = null;
     this.renderer = null;
     this.scene = null;
     this.camera = null;
-    this.bodyRoot = null;
+    this.envTarget = null;
+    this.modelRoot = null;
+    this.modelMeshes = [];
     this.muscleGroups3D = null;
-    this.pedestal = null;
-    this.ambientGlowLight = null;
+    this.pedestalRing = null;
+    this.ambientGlow = null;
     this.rafId = null;
 
-    // Caméra orbitale amortie (0 dépendance OrbitControls externe)
-    this.theta = 0.0;        // 0 = Face, Math.PI = Dos
-    this.targetTheta = 0.0;
-    this.phi = 0.06;         // légère élévation verticale
-    this.targetPhi = 0.06;
-    this.distance = 2.78;
-    this.targetDistance = 2.78;
+    // Caméra orbitale amortie autour du centre du corps (Y ≈ 1.0 m)
+    this.centerY = 1.0;
+    this.theta = 0.22;         // léger 3/4 dynamique au démarrage (comme Anatomy Atlas)
+    this.targetTheta = 0.22;
+    this.phi = 0.04;
+    this.targetPhi = 0.04;
+    this.distance = 3.55;
+    this.targetDistance = 3.55;
     this.autoSpin = false;
+
     this.isDragging = false;
     this.dragMoved = false;
     this.pointerStartX = 0;
@@ -534,31 +331,103 @@ export class Anatomy3DViewer {
     this.lastY = 0;
     this.clockTime = 0;
 
-    this.currentData = null;
     this.resizeObserver = null;
     this.boundHandlers = [];
   }
 
   async init(initialData) {
     this.currentData = initialData;
+
+    // 1. Afficher un aperçu instantané 2.5D en 0 ms (zéro écran noir pendant le chargement)
+    this._renderFallback25D();
+    this.onLoadProgress(5, 'Chargement du modèle 3D Z-Anatomy…');
+
     try {
-      const THREE = await loadThree();
+      // 2. Charger manifest.json (mis en cache RAM)
+      if (!cachedManifest) {
+        try {
+          const mRes = await fetch(DEFAULT_MANIFEST_URL);
+          if (mRes.ok) cachedManifest = await mRes.json();
+        } catch {}
+      }
+
+      // 3. Priorité au .glb custom importé (IndexedDB), sinon ./assets/anatomy/male.glb
+      const custom = await loadCustomGlbBuffer();
       if (this.disposed) return;
-      this.THREE = THREE;
-      this._initWebGL(THREE);
-      this.updateData(initialData, true);
-      this._animate();
+
+      if (custom && custom.buffer) {
+        this.onLoadProgress(55, `Initialisation 3D (${custom.fileName})…`);
+        await this.loadGlbArrayBuffer(custom.buffer, custom.fileName, cachedManifest);
+        return;
+      }
+
+      if (!cachedDefaultGlbBuffer) {
+        cachedDefaultGlbBuffer = await fetchArrayBufferWithProgress(DEFAULT_GLB_URL, (pct) => {
+          if (!this.disposed) {
+            this.onLoadProgress(pct, pct < 96 ? `Téléchargement anatomie 3D… ${pct} %` : 'Décodage maillage 3D…');
+          }
+        });
+      }
+      if (this.disposed) return;
+
+      this.onLoadProgress(98, 'Préparation des 126 régions musculaires…');
+      await this.loadGlbArrayBuffer(cachedDefaultGlbBuffer, 'Z-Anatomy 3D', cachedManifest);
     } catch (err) {
       if (this.disposed) return;
-      console.warn('Kinetiks 3D fallback -> 2.5D Sculpted SVG:', err?.message || err);
-      this.isFallback = true;
-      this._render25DFallback(initialData);
+      console.warn('Kinetiks 3D WebGL fallback -> 2.5D:', err?.message || err);
+      this.engineMode = 'fallback25d';
+      this.onLoadProgress(null, '');
+      this._renderFallback25D();
+      this.onEngineChange({ mode: 'fallback25d', label: 'Studio 2.5D (hors-ligne)' });
     }
   }
 
-  _initWebGL(THREE) {
+  async loadGlbArrayBuffer(arrayBuffer, label = 'Z-Anatomy 3D', manifest = null) {
+    const { THREE, GLTFLoader, MeshoptDecoder, RoomEnvironment } = await loadThreeBundle();
+    if (this.disposed) return;
+
+    this._cleanupWebGL();
+    this.THREE = THREE;
+
+    const loader = new GLTFLoader();
+    if (MeshoptDecoder) {
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    }
+
+    // GLTFLoader.parse consomme un ArrayBuffer -> passer une slice si réutilisé
+    const gltf = await new Promise((resolve, reject) => {
+      loader.parse(arrayBuffer.slice(0), '', resolve, reject);
+    });
+    if (this.disposed) return;
+
+    this._initGlbScene(THREE, RoomEnvironment, gltf.scene, manifest);
+    this.engineMode = 'glb3d';
+    this.updateData(this.currentData, true);
+    this.onLoadProgress(null, '');
+    this._animate();
+    this.onEngineChange({ mode: 'glb3d', label });
+  }
+
+  async importGlbFile(file) {
+    if (!file) return;
+    this.onLoadProgress(40, `Lecture de ${file.name}…`);
+    const buffer = await file.arrayBuffer();
+    await saveCustomGlbBuffer(buffer, file.name);
+    await this.loadGlbArrayBuffer(buffer, file.name, cachedManifest);
+  }
+
+  async resetToDefaultGlb() {
+    await clearCustomGlbBuffer();
+    if (cachedDefaultGlbBuffer) {
+      await this.loadGlbArrayBuffer(cachedDefaultGlbBuffer, 'Z-Anatomy 3D', cachedManifest);
+    } else {
+      await this.init(this.currentData);
+    }
+  }
+
+  _initGlbScene(THREE, RoomEnvironment, rawScene, manifest) {
     const w = Math.max(280, this.container.clientWidth || 340);
-    const h = Math.max(360, this.container.clientHeight || 420);
+    const h = Math.max(380, this.container.clientHeight || 440);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -567,8 +436,9 @@ export class Anatomy3DViewer {
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.08;
 
     this.container.innerHTML = '';
     renderer.domElement.className = 'anatomy-3d-canvas';
@@ -578,59 +448,207 @@ export class Anatomy3DViewer {
     const scene = new THREE.Scene();
     this.scene = scene;
 
-    const camera = new THREE.PerspectiveCamera(36, w / h, 0.1, 20);
-    camera.position.set(0, 0.06, this.distance);
+    // Environnement studio subtil (met en valeur les normales 2K des fibres musculaires)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    this.envTarget = pmrem.fromScene(room, 0.045);
+    scene.environment = this.envTarget.texture;
+    scene.environmentIntensity = 0.42;
+    room.dispose();
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.05, 30);
     this.camera = camera;
 
-    // Éclairage studio 3 points + rim-light pour sculpter le relief musculaire
-    const hemi = new THREE.HemisphereLight('#DCE8FF', '#090C12', 0.85);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight('#FFFFFF', 2.05);
-    keyLight.position.set(2.2, 3.0, 2.8);
+    // Éclairage studio 3 points + rim-light cinématique (style Dark Obsidian)
+    const keyLight = new THREE.DirectionalLight('#FFF5EB', 2.25);
+    keyLight.position.set(-1.8, 4.2, 3.0);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight('#93C5FD', 0.85);
-    fillLight.position.set(-2.6, 1.2, 1.8);
+    const fillLight = new THREE.DirectionalLight('#CBE4FF', 0.95);
+    fillLight.position.set(3.2, 2.0, 2.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight('#E2E8F0', 1.45);
-    rimLight.position.set(0.0, 2.2, -3.2);
+    const rimLight = new THREE.DirectionalLight('#F1F5F9', 1.65);
+    rimLight.position.set(0.8, 2.8, -3.6);
     scene.add(rimLight);
 
-    const glowLight = new THREE.PointLight('#10B981', 1.35, 5.5);
-    glowLight.position.set(0, -0.35, 1.35);
+    scene.add(new THREE.HemisphereLight('#E2ECFF', '#121824', 0.45));
+
+    const glowLight = new THREE.PointLight('#10B981', 1.4, 6.0);
+    glowLight.position.set(0, 0.55, 1.5);
     scene.add(glowLight);
-    this.ambientGlowLight = glowLight;
+    this.ambientGlow = glowLight;
 
-    // Corps anatomique 3D sculpté
-    const fiberTex = createMuscleFiberTexture(THREE);
-    const { root, muscleGroups3D } = buildAnatomicalBody(THREE, fiberTex);
-    this.bodyRoot = root;
-    this.muscleGroups3D = muscleGroups3D;
-    scene.add(root);
+    // Index des 126 régions du manifest.json par meshName
+    const regionByMeshName = new Map();
+    if (manifest && Array.isArray(manifest.regions)) {
+      for (const r of manifest.regions) {
+        for (const mn of r.meshNames || []) {
+          regionByMeshName.set(mn, r);
+        }
+      }
+    }
 
-    // Socle orbital lumineux
-    const ped = buildOrbitalPedestal(THREE);
-    this.pedestal = ped;
-    scene.add(ped.group);
+    // Groupes de matériaux clonés (préservent les 2K normalMap & roughnessMap du GLB !)
+    const muscleKeys = [
+      'chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes',
+      'biceps', 'triceps', 'traps', 'abs', 'calves', 'forearms'
+    ];
+    const groups3D = {};
+    for (const k of muscleKeys) {
+      groups3D[k] = {
+        key: k,
+        muscleMaterials: [], // matériaux striés colorés dynamiquement
+        tendonMaterials: [], // tendons liés au groupe (légèrement teintés)
+        meshes: [],
+        targetColor: new THREE.Color('#10B981'),
+        targetEmissive: new THREE.Color('#10B981'),
+        targetEmissiveIntensity: 0.22
+      };
+    }
+
+    // Teintes studio Dark Obsidian pour la tête, mains, pieds, os & tendons
+    const darkSurfaceColor = new THREE.Color('#252E3D');
+    const darkBoneColor = new THREE.Color('#303A4B');
+    const darkTendonColor = new THREE.Color('#475569');
+
+    const clonedMatCache = new Map();
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    this.modelMeshes = [];
+
+    rawScene.updateMatrixWorld(true);
+    rawScene.traverse((obj) => {
+      if (!obj.isMesh) return;
+      this.modelMeshes.push(obj);
+
+      // Résolution par ancêtre (crucial : Blender exporte les objets multi-matériaux en parent + primitives)
+      let region = null;
+      let cur = obj;
+      while (cur && !region) {
+        region = regionByMeshName.get(cur.name) || null;
+        cur = cur.parent;
+      }
+
+      const kGroup = region ? mapAtlasRegionToKinetiks(region) : (classifyMeshByName(obj.name) || classifyMeshByName(obj.parent?.name));
+      obj.userData.muscleKey = kGroup || null;
+      obj.userData.regionLabel = region?.label || null;
+      obj.userData.regionSide = region?.side || null;
+
+      if (kGroup && groups3D[kGroup]) {
+        groups3D[kGroup].meshes.push(obj);
+      }
+
+      const originals = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const clones = originals.map((orig) => {
+        if (!orig) return orig;
+        const isMuscleMat = /muscle/i.test(orig.name || '');
+        const isTendonMat = /tendon|aponeurosis/i.test(orig.name || '');
+        const isBoneMat = /bone|cartilage/i.test(orig.name || '');
+        const cacheKey = `${orig.uuid}:${kGroup || 'ctx'}`;
+
+        if (clonedMatCache.has(cacheKey)) {
+          return clonedMatCache.get(cacheKey);
+        }
+
+        const mat = orig.clone();
+        for (const mapKey of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
+          if (mat[mapKey]) mat[mapKey].anisotropy = maxAniso;
+        }
+
+        if (kGroup && groups3D[kGroup] && isMuscleMat) {
+          // Préserve normalMap 2K & roughnessMap 2K des fibres musculaires !
+          mat.color = new THREE.Color('#10B981');
+          mat.emissive = new THREE.Color('#10B981');
+          mat.emissiveIntensity = 0.22;
+          if (mat.normalScale) mat.normalScale.multiplyScalar(1.15);
+          groups3D[kGroup].muscleMaterials.push(mat);
+        } else if (isTendonMat) {
+          mat.color = darkTendonColor.clone();
+          mat.roughness = 0.58;
+          mat.metalness = 0.12;
+          if (kGroup && groups3D[kGroup]) {
+            groups3D[kGroup].tendonMaterials.push(mat);
+          }
+        } else if (isBoneMat) {
+          mat.color = darkBoneColor.clone();
+          mat.roughness = 0.65;
+          mat.metalness = 0.1;
+        } else {
+          // Tête, mains, pieds & surface neutre -> graphite sombre studio
+          mat.color = darkSurfaceColor.clone();
+          mat.roughness = 0.56;
+          mat.metalness = 0.16;
+        }
+
+        clonedMatCache.set(cacheKey, mat);
+        return mat;
+      });
+
+      obj.material = Array.isArray(obj.material) ? clones : clones[0];
+    });
+
+    // Calcul du cadrage exact sur la boîte englobante réelle du modèle
+    const box = new THREE.Box3().setFromObject(rawScene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    // Recentre X/Z à 0 et pose les pieds exactement à Y = 0
+    rawScene.position.x -= center.x;
+    rawScene.position.z -= center.z;
+    rawScene.position.y -= box.min.y;
+
+    this.centerY = size.y * 0.51;
+    this.modelRoot = rawScene;
+    this.muscleGroups3D = groups3D;
+    scene.add(rawScene);
+
+    // Distance caméra optimale selon ratio largeur/hauteur du conteneur
+    this._fitCameraDistance(size);
+
+    // Socle orbital lumineux sous les pieds (Y = 0.002)
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.44, 64),
+      new THREE.MeshBasicMaterial({ color: '#10B981', transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.003;
+    scene.add(ring);
+    this.pedestalRing = ring;
+
+    const innerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.25, 0.258, 64),
+      new THREE.MeshBasicMaterial({ color: '#9BA7BD', transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.002;
+    scene.add(innerRing);
 
     this._bindInteractions(renderer.domElement);
 
     if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(() => this._handleResize());
+      this.resizeObserver = new ResizeObserver(() => {
+        if (!this.renderer || !this.camera || !this.container) return;
+        const nw = this.container.clientWidth;
+        const nh = this.container.clientHeight;
+        if (nw < 40 || nh < 40) return;
+        this.camera.aspect = nw / nh;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(nw, nh, false);
+        this._fitCameraDistance(size);
+      });
       this.resizeObserver.observe(this.container);
     }
   }
 
-  _handleResize() {
-    if (!this.renderer || !this.camera || !this.container) return;
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
-    if (w < 40 || h < 40) return;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h, false);
+  _fitCameraDistance(size) {
+    if (!this.camera) return;
+    const halfFov = (this.camera.fov * Math.PI) / 360;
+    const distY = (size.y * 0.58) / Math.tan(halfFov);
+    const distX = (size.x * 0.65) / (Math.tan(halfFov) * Math.max(0.45, this.camera.aspect));
+    const best = Math.max(distY, distX);
+    this.distance = best;
+    this.targetDistance = best;
   }
 
   _bindInteractions(dom) {
@@ -654,22 +672,20 @@ export class Anatomy3DViewer {
       const pt = e.touches ? e.touches[0] : e;
       const dx = pt.clientX - this.lastX;
       const dy = pt.clientY - this.lastY;
-      const totalDx = Math.abs(pt.clientX - this.pointerStartX);
-      const totalDy = Math.abs(pt.clientY - this.pointerStartY);
+      const tdx = Math.abs(pt.clientX - this.pointerStartX);
+      const tdy = Math.abs(pt.clientY - this.pointerStartY);
 
-      // Sur iPhone, laisser passer le scroll vertical si geste surtout vertical
-      if (e.touches && totalDy > totalDx * 1.25 && totalDx < 12) {
-        return;
-      }
-      if (e.cancelable && totalDx > 6) e.preventDefault();
+      // Respecte le scroll vertical natif sur iPhone si le geste est vertical
+      if (e.touches && tdy > tdx * 1.25 && tdx < 12) return;
+      if (e.cancelable && tdx > 6) e.preventDefault();
 
-      if (totalDx > 5 || totalDy > 5) {
+      if (tdx > 5 || tdy > 5) {
         this.dragMoved = true;
         this.autoSpin = false;
       }
 
       this.targetTheta -= dx * 0.0115;
-      this.targetPhi = Math.max(-0.26, Math.min(0.32, this.targetPhi + dy * 0.0045));
+      this.targetPhi = Math.max(-0.28, Math.min(0.36, this.targetPhi + dy * 0.0045));
       this.lastX = pt.clientX;
       this.lastY = pt.clientY;
     };
@@ -679,7 +695,16 @@ export class Anatomy3DViewer {
       this.isDragging = false;
       if (!this.dragMoved) {
         const pt = e.changedTouches ? e.changedTouches[0] : e;
-        this._raycastMuscle(pt.clientX, pt.clientY);
+        this._raycast(pt.clientX, pt.clientY);
+      }
+    };
+
+    const onWheel = (e) => {
+      if (!e.ctrlKey && Math.abs(e.deltaY) < 4) return;
+      // Zoom molette seulement si Ctrl ou survol explicite avec pincement trackpad
+      if (e.ctrlKey) {
+        e.preventDefault();
+        this.targetDistance = Math.max(1.4, Math.min(5.2, this.targetDistance + e.deltaY * 0.004));
       }
     };
 
@@ -689,217 +714,189 @@ export class Anatomy3DViewer {
     add(dom, 'touchstart', onDown, { passive: true });
     add(dom, 'touchmove', onMove, { passive: false });
     add(dom, 'touchend', onUp, { passive: true });
+    add(dom, 'wheel', onWheel, { passive: false });
   }
 
-  _raycastMuscle(clientX, clientY) {
-    if (!this.THREE || !this.camera || !this.renderer || !this.muscleGroups3D) return;
+  _raycast(clientX, clientY) {
+    if (!this.THREE || !this.camera || !this.renderer || !this.modelMeshes.length) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new this.THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1
     );
-    const raycaster = new this.THREE.Raycaster();
-    raycaster.setFromCamera(ndc, this.camera);
-
-    const allMuscleMeshes = [];
-    for (const g of Object.values(this.muscleGroups3D)) {
-      allMuscleMeshes.push(...g.meshes);
-    }
-
-    const hits = raycaster.intersectObjects(allMuscleMeshes, false);
-    if (hits.length > 0) {
-      const hitKey = hits[0].object.userData?.muscleKey;
-      if (hitKey) {
-        this.selectMuscle(hitKey);
-        return;
-      }
-    }
-    this.selectMuscle(null);
+    const rc = new this.THREE.Raycaster();
+    rc.setFromCamera(ndc, this.camera);
+    // Inclut tous les meshes pour que la tête/os/avant-plan occultent l'arrière-plan
+    const hits = rc.intersectObjects(this.modelMeshes, false);
+    const first = hits[0]?.object;
+    const hitKey = first?.userData?.muscleKey || null;
+    const regionLabel = first?.userData?.regionLabel || null;
+    const regionSide = first?.userData?.regionSide || null;
+    this.selectMuscle(hitKey, regionLabel, regionSide);
   }
 
-  selectMuscle(muscleKey) {
-    this.selectedMuscle = this.selectedMuscle === muscleKey ? null : muscleKey;
-    if (this.isFallback && this.currentData) {
-      this._render25DFallback(this.currentData);
+  selectMuscle(muscleKey, regionLabel = null, regionSide = null) {
+    if (this.selectedMuscle === muscleKey && !regionLabel) {
+      this.selectedMuscle = null;
+      this.selectedRegionLabel = null;
+    } else {
+      this.selectedMuscle = muscleKey;
+      this.selectedRegionLabel = regionLabel
+        ? `${regionLabel}${regionSide === 'left' ? ' (G)' : regionSide === 'right' ? ' (D)' : ''}`
+        : null;
     }
-    this.onSelectMuscle(this.selectedMuscle);
+    if (this.engineMode !== 'glb3d') {
+      this._renderFallback25D();
+    }
+    this.onSelectMuscle(this.selectedMuscle, this.selectedRegionLabel);
   }
 
   setView(preset) {
     if (preset === 'front') {
       this.autoSpin = false;
       this.targetTheta = 0;
-      this.targetPhi = 0.05;
+      this.targetPhi = 0.04;
     } else if (preset === 'back') {
       this.autoSpin = false;
       this.targetTheta = Math.PI;
-      this.targetPhi = 0.05;
+      this.targetPhi = 0.04;
     } else if (preset === 'threeQuarter') {
       this.autoSpin = false;
-      this.targetTheta = 0.62;
-      this.targetPhi = 0.08;
+      this.targetTheta = 0.55;
+      this.targetPhi = 0.06;
     } else if (preset === 'toggleSpin') {
       this.autoSpin = !this.autoSpin;
     }
     return this.autoSpin;
   }
 
-  // Met à jour les couleurs cibles avec interpolation fluide (morphing style vidéo)
+  zoom(factor) {
+    this.targetDistance = Math.max(1.35, Math.min(5.2, this.targetDistance * factor));
+  }
+
   updateData(heatmapData, instant = false) {
     this.currentData = heatmapData;
-    if (this.isFallback) {
-      this._render25DFallback(heatmapData);
+    if (this.engineMode !== 'glb3d') {
+      this._renderFallback25D();
       return;
     }
-    if (!this.THREE || !this.muscleGroups3D || !heatmapData) return;
+    if (!this.muscleGroups3D || !heatmapData) return;
 
-    const THREE = this.THREE;
     const muscles = heatmapData.muscles || {};
     for (const [key, grp] of Object.entries(this.muscleGroups3D)) {
       const m = muscles[key];
-      const hex = m?.color || '#253042';
-      const glow = m?.glowIntensity ?? 0.24;
+      const hex = m?.color || '#10B981';
+      const glow = m?.glowIntensity ?? 0.22;
       grp.targetColor.set(hex);
       grp.targetEmissive.set(hex);
       grp.targetEmissiveIntensity = glow;
 
       if (instant) {
-        grp.material.color.copy(grp.targetColor);
-        grp.material.emissive.copy(grp.targetEmissive);
-        grp.material.emissiveIntensity = glow;
+        for (const mat of grp.muscleMaterials) {
+          mat.color.copy(grp.targetColor);
+          mat.emissive.copy(grp.targetEmissive);
+          mat.emissiveIntensity = glow;
+        }
       }
     }
 
-    if (this.pedestal && heatmapData.accentColor) {
-      this.pedestal.ringOuter.material.color.set(heatmapData.accentColor);
+    if (this.pedestalRing && heatmapData.accentColor) {
+      this.pedestalRing.material.color.set(heatmapData.accentColor);
     }
-    if (this.ambientGlowLight && heatmapData.accentColor) {
-      this.ambientGlowLight.color.set(heatmapData.accentColor);
+    if (this.ambientGlow && heatmapData.accentColor) {
+      this.ambientGlow.color.set(heatmapData.accentColor);
     }
   }
 
   _animate() {
-    if (this.disposed) return;
+    if (this.disposed || this.engineMode !== 'glb3d') return;
     this.rafId = requestAnimationFrame(() => this._animate());
 
     this.clockTime += 0.016;
     if (this.autoSpin && !this.isDragging) {
-      this.targetTheta += 0.0065;
+      this.targetTheta += 0.006;
     }
 
-    // Damping fluide caméra
     this.theta += (this.targetTheta - this.theta) * 0.1;
     this.phi += (this.targetPhi - this.phi) * 0.1;
     this.distance += (this.targetDistance - this.distance) * 0.1;
 
     const cx = Math.sin(this.theta) * Math.cos(this.phi) * this.distance;
-    const cy = Math.sin(this.phi) * this.distance + 0.04;
+    const cy = Math.sin(this.phi) * this.distance + this.centerY;
     const cz = Math.cos(this.theta) * Math.cos(this.phi) * this.distance;
     this.camera.position.set(cx, cy, cz);
-    this.camera.lookAt(0, 0.01, 0);
+    this.camera.lookAt(0, this.centerY, 0);
 
-    // Respiration subtile du torse + morphing couleur/glow 60fps
-    if (this.bodyRoot) {
-      this.bodyRoot.position.y = Math.sin(this.clockTime * 1.4) * 0.004;
-    }
-
-    const pulse = 0.5 + 0.5 * Math.sin(this.clockTime * 5.2);
-    for (const [key, grp] of Object.entries(this.muscleGroups3D)) {
-      grp.material.color.lerp(grp.targetColor, 0.09);
-      grp.material.emissive.lerp(grp.targetEmissive, 0.09);
-
+    const pulse = 0.5 + 0.5 * Math.sin(this.clockTime * 5.0);
+    for (const [key, grp] of Object.entries(this.muscleGroups3D || {})) {
       const isSel = this.selectedMuscle === key;
+      const isDimmed = Boolean(this.selectedMuscle && !isSel);
       const targetIntensity = isSel
-        ? grp.targetEmissiveIntensity + 0.35 + pulse * 0.25
-        : this.selectedMuscle
-          ? grp.targetEmissiveIntensity * 0.42
+        ? grp.targetEmissiveIntensity + 0.34 + pulse * 0.22
+        : isDimmed
+          ? 0.05
           : grp.targetEmissiveIntensity;
 
-      grp.material.emissiveIntensity += (targetIntensity - grp.material.emissiveIntensity) * 0.12;
+      for (const mat of grp.muscleMaterials) {
+        if (isDimmed) {
+          mat.color.lerp(new this.THREE.Color('#1F2937'), 0.08);
+        } else {
+          mat.color.lerp(grp.targetColor, 0.09);
+        }
+        mat.emissive.lerp(grp.targetEmissive, 0.09);
+        mat.emissiveIntensity += (targetIntensity - mat.emissiveIntensity) * 0.12;
+      }
     }
 
     this.renderer.render(this.scene, this.camera);
   }
 
-  // Repli 2.5D anatomique sculpté avec dégradés sphériques & halo si WebGL absent
-  _render25DFallback(data) {
-    const m = data?.muscles || {};
-    const c = (k) => m[k]?.color || '#253042';
-    const selCls = (k) => (this.selectedMuscle === k ? 'is-selected' : '');
-
-    this.container.innerHTML = `
-      <div class="anatomy-25d-fallback">
-        <div class="anatomy-figure">
-          <div class="anatomy-figure-label">Face · 2.5D</div>
-          <svg class="anatomy-svg" viewBox="0 0 200 380" aria-label="Anatomie face">
-            <defs>
-              <radialGradient id="g-body-dark" cx="45%" cy="30%" r="70%">
-                <stop offset="0%" stop-color="#2D3748"/>
-                <stop offset="100%" stop-color="#0F141D"/>
-              </radialGradient>
-              <filter id="f-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="2.6" result="blur"/>
-                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-            <ellipse cx="100" cy="28" rx="16" ry="21" fill="url(#g-body-dark)"/>
-            <path d="M90,48 L110,48 L112,62 L88,62 Z" fill="url(#g-body-dark)"/>
-            <path class="muscle-shape ${selCls('traps')}" data-m25="traps" fill="${c('traps')}" d="M72,62 C82,53 90,50 100,50 C110,50 118,53 128,62 L118,72 L82,72 Z"/>
-            <path class="muscle-shape ${selCls('shoulders')}" data-m25="shoulders" fill="${c('shoulders')}" filter="url(#f-glow)" d="M48,74 C50,60 64,58 74,66 L71,92 C58,96 47,87 48,74 Z"/>
-            <path class="muscle-shape ${selCls('shoulders')}" data-m25="shoulders" fill="${c('shoulders')}" filter="url(#f-glow)" d="M152,74 C150,60 136,58 126,66 L129,92 C142,96 153,87 152,74 Z"/>
-            <path class="muscle-shape ${selCls('chest')}" data-m25="chest" fill="${c('chest')}" filter="url(#f-glow)" d="M73,70 C84,68 95,69 99,74 L99,108 C86,112 72,104 69,92 Z"/>
-            <path class="muscle-shape ${selCls('chest')}" data-m25="chest" fill="${c('chest')}" filter="url(#f-glow)" d="M127,70 C116,68 105,69 101,74 L101,108 C114,112 128,104 131,92 Z"/>
-            <path class="muscle-shape ${selCls('biceps')}" data-m25="biceps" fill="${c('biceps')}" d="M47,94 C55,90 64,95 65,106 L59,140 C50,141 44,132 45,118 Z"/>
-            <path class="muscle-shape ${selCls('biceps')}" data-m25="biceps" fill="${c('biceps')}" d="M153,94 C145,90 136,95 135,106 L141,140 C150,141 156,132 155,118 Z"/>
-            <path class="muscle-shape ${selCls('forearms')}" data-m25="forearms" fill="${c('forearms')}" d="M45,142 L59,143 L52,190 L40,187 Z"/>
-            <path class="muscle-shape ${selCls('forearms')}" data-m25="forearms" fill="${c('forearms')}" d="M155,142 L141,143 L148,190 L160,187 Z"/>
-            <path class="muscle-shape ${selCls('abs')}" data-m25="abs" fill="${c('abs')}" d="M78,112 L122,112 L117,178 L100,189 L83,178 Z"/>
-            <path class="muscle-shape ${selCls('quads')}" data-m25="quads" fill="${c('quads')}" filter="url(#f-glow)" d="M67,185 C80,186 91,192 98,198 L95,274 L72,275 C62,248 61,214 67,185 Z"/>
-            <path class="muscle-shape ${selCls('quads')}" data-m25="quads" fill="${c('quads')}" filter="url(#f-glow)" d="M133,185 C120,186 109,192 102,198 L105,274 L128,275 C138,248 139,214 133,185 Z"/>
-            <path class="muscle-shape ${selCls('calves')}" data-m25="calves" fill="${c('calves')}" d="M72,290 L94,290 L89,356 L76,356 C68,334 68,310 72,290 Z"/>
-            <path class="muscle-shape ${selCls('calves')}" data-m25="calves" fill="${c('calves')}" d="M128,290 L106,290 L111,356 L124,356 C132,334 132,310 128,290 Z"/>
-          </svg>
-        </div>
-        <div class="anatomy-figure">
-          <div class="anatomy-figure-label">Dos · 2.5D</div>
-          <svg class="anatomy-svg" viewBox="0 0 200 380" aria-label="Anatomie dos">
-            <ellipse cx="100" cy="28" rx="16" ry="21" fill="url(#g-body-dark)"/>
-            <path class="muscle-shape ${selCls('traps')}" data-m25="traps" fill="${c('traps')}" d="M84,50 L116,50 L132,68 L100,112 L68,68 Z"/>
-            <path class="muscle-shape ${selCls('shoulders')}" data-m25="shoulders" fill="${c('shoulders')}" d="M48,74 C50,60 63,58 72,68 L70,92 C58,95 47,87 48,74 Z"/>
-            <path class="muscle-shape ${selCls('shoulders')}" data-m25="shoulders" fill="${c('shoulders')}" d="M152,74 C150,60 137,58 128,68 L130,92 C142,95 153,87 152,74 Z"/>
-            <path class="muscle-shape ${selCls('back')}" data-m25="back" fill="${c('back')}" filter="url(#f-glow)" d="M70,74 L99,112 L99,170 L77,168 C68,138 64,104 70,74 Z"/>
-            <path class="muscle-shape ${selCls('back')}" data-m25="back" fill="${c('back')}" filter="url(#f-glow)" d="M130,74 L101,112 L101,170 L123,168 C132,138 136,104 130,74 Z"/>
-            <path class="muscle-shape ${selCls('triceps')}" data-m25="triceps" fill="${c('triceps')}" d="M46,94 C55,91 64,95 65,106 L59,140 C50,141 44,132 45,118 Z"/>
-            <path class="muscle-shape ${selCls('triceps')}" data-m25="triceps" fill="${c('triceps')}" d="M154,94 C145,91 136,95 135,106 L141,140 C150,141 156,132 155,118 Z"/>
-            <path class="muscle-shape ${selCls('forearms')}" data-m25="forearms" fill="${c('forearms')}" d="M45,142 L59,143 L52,190 L40,187 Z"/>
-            <path class="muscle-shape ${selCls('forearms')}" data-m25="forearms" fill="${c('forearms')}" d="M155,142 L141,143 L148,190 L160,187 Z"/>
-            <path class="muscle-shape ${selCls('glutes')}" data-m25="glutes" fill="${c('glutes')}" filter="url(#f-glow)" d="M71,172 L99,172 L99,218 C82,222 69,212 68,194 Z"/>
-            <path class="muscle-shape ${selCls('glutes')}" data-m25="glutes" fill="${c('glutes')}" filter="url(#f-glow)" d="M129,172 L101,172 L101,218 C118,222 131,212 132,194 Z"/>
-            <path class="muscle-shape ${selCls('hamstrings')}" data-m25="hamstrings" fill="${c('hamstrings')}" d="M68,218 L98,220 L95,278 L72,278 C64,258 64,236 68,218 Z"/>
-            <path class="muscle-shape ${selCls('hamstrings')}" data-m25="hamstrings" fill="${c('hamstrings')}" d="M132,218 L102,220 L105,278 L128,278 C136,258 136,236 132,218 Z"/>
-            <path class="muscle-shape ${selCls('calves')}" data-m25="calves" fill="${c('calves')}" d="M71,288 L94,288 L89,356 L76,356 C67,334 66,308 71,288 Z"/>
-            <path class="muscle-shape ${selCls('calves')}" data-m25="calves" fill="${c('calves')}" d="M129,288 L106,288 L111,356 L124,356 C133,334 134,308 129,288 Z"/>
-          </svg>
-        </div>
-      </div>
-    `;
-
-    this.container.querySelectorAll('[data-m25]').forEach((node) => {
-      node.addEventListener('click', () => this.selectMuscle(node.dataset.m25));
+  _renderFallback25D() {
+    if (!this.container) return;
+    this.container.innerHTML = render25DPlaceholderSVG(this.currentData, this.selectedMuscle);
+    this.container.querySelectorAll('[data-ec-muscle]').forEach((g) => {
+      g.addEventListener('click', () => this.selectMuscle(g.dataset.ecMuscle));
     });
   }
 
-  dispose() {
-    this.disposed = true;
+  _cleanupWebGL() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = null;
     if (this.resizeObserver) this.resizeObserver.disconnect();
+    this.resizeObserver = null;
     for (const [el, ev, fn, opts] of this.boundHandlers) {
       el.removeEventListener(ev, fn, opts);
     }
     this.boundHandlers = [];
+    if (this.envTarget) {
+      this.envTarget.dispose();
+      this.envTarget = null;
+    }
+    if (this.modelRoot) {
+      this.modelRoot.traverse((obj) => {
+        if (!obj.isMesh) return;
+        obj.geometry?.dispose?.();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          for (const v of Object.values(m)) {
+            if (v && v.isTexture) v.dispose();
+          }
+          m.dispose?.();
+        }
+      });
+      this.modelRoot = null;
+    }
+    this.modelMeshes = [];
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer.domElement?.remove();
+      this.renderer = null;
     }
+  }
+
+  dispose() {
+    this.disposed = true;
+    this._cleanupWebGL();
   }
 }

@@ -89,6 +89,7 @@ let chartInstances = {};
 let body3dViewer = null;
 let body3dMode = 'recovery'; // 'recovery' | 'volume' | 'strength'
 let body3dSelectedMuscle = null;
+let body3dSelectedRegionLabel = null;
 
 // ----------------------------------------------------------------------------
 // Utilitaires UI (échappement XSS, toasts, Web Audio bip, téléchargement)
@@ -174,12 +175,13 @@ function updateShellChrome() {
   const titleEl = document.getElementById('desktop-page-title');
   if (titleEl) titleEl.textContent = TAB_TITLES[activeTab] || 'Kinetiks Pro';
 
-  // Media toggle button
+  // Vue Grand / Compact toggle
   const mediaBtn = document.getElementById('btn-media-toggle');
   const mediaLbl = document.getElementById('media-toggle-label');
-  const isGif = state.prefs.mediaMode === 'gif-draw';
-  if (mediaLbl) mediaLbl.textContent = isGif ? '🎨 GIFs Dessin' : '🎬 Boucle OSS';
-  if (mediaBtn) mediaBtn.classList.toggle('is-gif', isGif);
+  const isCompact = state.prefs.mediaMode === 'compact';
+  document.body.classList.toggle('media-compact', isCompact);
+  if (mediaLbl) mediaLbl.textContent = isCompact ? '🖼️ Vue Compact' : '🖼️ Vue Grand';
+  if (mediaBtn) mediaBtn.classList.toggle('is-gif', isCompact);
 
   // Nav active states
   document.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -354,6 +356,7 @@ function updateBody3DHud(rootEl, heatmapData) {
             <span>${esc(sel.label)}</span>
             <span class="badge" style="color:${sel.color};border-color:${sel.color}55;">${esc(sel.status)} · ${esc(sel.valueText)}</span>
           </div>
+          ${body3dSelectedRegionLabel ? `<div style="font-size:11px;color:var(--amber);font-weight:600;margin-top:1px;">${esc(body3dSelectedRegionLabel)}</div>` : ''}
           <div class="body3d-inspector-detail">${esc(sel.detail)}</div>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btn-inspector-session" data-go-session="${esc(sel.targetSessionId)}">
@@ -535,8 +538,15 @@ function renderAccueil() {
               <button type="button" class="cam-pill" data-cam-preset="back">Dos</button>
               <button type="button" class="cam-pill" data-cam-preset="threeQuarter">3/4</button>
               <button type="button" class="cam-pill" data-cam-preset="toggleSpin">↻ Auto</button>
+              <button type="button" class="cam-pill" data-cam-zoom="0.82" title="Zoomer">+</button>
+              <button type="button" class="cam-pill" data-cam-zoom="1.22" title="Dézoomer">−</button>
             </div>
-            <div class="body3d-hint">Glisser 360° · Taper un muscle</div>
+            <div class="body3d-hint" id="body3d-hint">Glisser 360° · Taper un muscle</div>
+
+            <div class="body3d-loading-pill" id="body3d-loading-pill" hidden>
+              <div id="body3d-loading-txt">Chargement 3D…</div>
+              <div class="body3d-loading-bar"><div class="body3d-loading-fill" id="body3d-loading-fill" style="width:10%"></div></div>
+            </div>
 
             <div class="body3d-viewport" id="body3d-viewport"></div>
 
@@ -553,6 +563,7 @@ function renderAccueil() {
             <button type="button" class="body3d-mode-btn ${body3dMode === 'volume' ? 'active' : ''}" data-body3d-mode="volume">Volume</button>
             <button type="button" class="body3d-mode-btn ${body3dMode === 'strength' ? 'active' : ''}" data-body3d-mode="strength">Force</button>
           </div>
+          <div class="body3d-credit">Anatomie 3D médicale : Z-Anatomy / BodyParts3D (CC BY-SA 4.0) · 126 régions</div>
         </div>
 
         <div class="muscle-bars-grid" id="body3d-muscle-bars" style="margin-top:12px;">
@@ -610,15 +621,44 @@ function renderAccueil() {
   // Montage du moteur 3D WebGL (ou repli 2.5D sculpté automatique)
   const viewport = el.querySelector('#body3d-viewport');
   if (viewport) {
+    const loadPill = el.querySelector('#body3d-loading-pill');
+    const loadTxt = el.querySelector('#body3d-loading-txt');
+    const loadFill = el.querySelector('#body3d-loading-fill');
+
     body3dViewer = new Anatomy3DViewer(viewport, {
-      onSelectMuscle: (muscleKey) => {
+      onSelectMuscle: (muscleKey, regionLabel) => {
         body3dSelectedMuscle = muscleKey;
+        body3dSelectedRegionLabel = regionLabel || null;
         const freshData = computeBodyHeatmapMetrics(state, body3dMode);
         updateBody3DHud(el, freshData);
+      },
+      onLoadProgress: (pct, msg) => {
+        if (!loadPill) return;
+        if (pct === null) {
+          loadPill.hidden = true;
+          return;
+        }
+        loadPill.hidden = false;
+        if (loadTxt && msg) loadTxt.textContent = msg;
+        if (loadFill) loadFill.style.width = `${Math.max(5, Math.min(100, pct))}%`;
+      },
+      onEngineChange: ({ mode, label }) => {
+        const hint = el.querySelector('#body3d-hint');
+        if (hint) {
+          hint.textContent = mode === 'glb3d'
+            ? `${label} · Glisser 360° · Taper un muscle`
+            : 'Mode 2.5D hors-ligne · Taper un muscle';
+        }
       }
     });
     body3dViewer.init(heatmapData);
   }
+
+  el.querySelectorAll('[data-cam-zoom]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      body3dViewer?.zoom(Number(btn.dataset.camZoom));
+    });
+  });
 
   // Bindings boutons caméra 3D
   el.querySelectorAll('[data-cam-preset]').forEach((btn) => {
@@ -2261,7 +2301,7 @@ function renderVisbody() {
 
       <div class="card">
         <div class="section-header"><h3 class="section-title">4. Volume 7j vs MEV / MAV / MRV</h3></div>
-        <div class="chart-box" id="chart-vol-wrap"><canvas id="chart-vol"></canvas></div>
+        <div class="chart-box chart-box-tall" id="chart-vol-wrap"><canvas id="chart-vol"></canvas></div>
       </div>
     </div>
 
@@ -2511,15 +2551,23 @@ function renderVisbodyCharts(sortedScans) {
     chartInstances.vol = new window.Chart(cVol, {
       type: 'bar',
       data: {
-        labels: volData.map((v) => v.label.split(' ')[0]),
+        labels: volData.map((v) => v.label),
         datasets: [
-          { label: 'Séries 7j', data: volData.map((v) => v.sets), backgroundColor: '#F59E0B', borderRadius: 5 },
-          { label: 'MEV', data: volData.map((v) => v.mev), type: 'line', borderColor: '#22C55E', borderDash: [4, 4], pointRadius: 2 },
-          { label: 'MAV', data: volData.map((v) => v.mav), type: 'line', borderColor: '#38BDF8', pointRadius: 2 },
-          { label: 'MRV', data: volData.map((v) => v.mrv), type: 'line', borderColor: '#EF4444', borderDash: [3, 3], pointRadius: 2 }
+          { label: 'Séries 7j', data: volData.map((v) => v.sets), backgroundColor: '#F59E0B', borderRadius: 4, barPercentage: 0.72 },
+          { label: 'MEV (min)', data: volData.map((v) => v.mev), backgroundColor: 'rgba(34,197,94,0.28)', borderColor: '#22C55E', borderWidth: 1, borderRadius: 3, barPercentage: 0.72 },
+          { label: 'MAV (cible)', data: volData.map((v) => v.mav), backgroundColor: 'rgba(56,189,248,0.22)', borderColor: '#38BDF8', borderWidth: 1, borderRadius: 3, barPercentage: 0.72 }
         ]
       },
-      options: baseChartOptions(' s.')
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#9BA7BD', boxWidth: 11, font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#9BA7BD', callback: (v) => `${v} s.` }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { ticks: { color: '#E2E8F0', font: { size: 11 } }, grid: { display: false } }
+        }
+      }
     });
   } else {
     renderSvgBarFallback(document.getElementById('chart-vol-wrap'), volData.map((v) => v.label.slice(0, 4)), volData.map((v) => v.sets), '#F59E0B');
@@ -2941,11 +2989,11 @@ function bootstrap() {
 
   // Top utility bar
   document.getElementById('btn-media-toggle')?.addEventListener('click', () => {
-    state.prefs.mediaMode = state.prefs.mediaMode === 'oss-loop' ? 'gif-draw' : 'oss-loop';
-    persistAndRender(true);
-    showToast(state.prefs.mediaMode === 'gif-draw'
-      ? 'Aperçus : GIFs Dessin (repli auto free-exercise-db)'
-      : 'Aperçus : Boucle photo OSS (free-exercise-db)');
+    state.prefs.mediaMode = state.prefs.mediaMode === 'compact' ? 'large' : 'compact';
+    persistAndRender(false);
+    showToast(state.prefs.mediaMode === 'compact'
+      ? 'Aperçus exercices : mode Compact (scan rapide)'
+      : 'Aperçus exercices : mode Grand format (cadre complet)');
   });
 
   document.getElementById('btn-plates-tool')?.addEventListener('click', openPlateCalculatorModal);

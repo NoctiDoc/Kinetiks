@@ -1,5 +1,5 @@
-const APP_CACHE = 'kinetiks-pro-shell-v1.1.0';
-const MEDIA_CACHE = 'kinetiks-pro-media-v1.1.0';
+const APP_CACHE = 'kinetiks-pro-shell-v3.0.0';
+const MEDIA_CACHE = 'kinetiks-pro-media-v3.0.0';
 
 const APP_SHELL = [
   './',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './css/app.css',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
+  './assets/anatomy/manifest.json',
   './js/data.js',
   './js/engine.js',
   './js/anatomy3d.js',
@@ -63,7 +64,8 @@ self.addEventListener('fetch', (event) => {
         return fetch(req).then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
-            caches.open(APP_CACHE).then((c) => c.put(req, copy));
+            const targetCache = url.pathname.endsWith('.glb') ? MEDIA_CACHE : APP_CACHE;
+            caches.open(targetCache).then((c) => c.put(req, copy));
           }
           return res;
         });
