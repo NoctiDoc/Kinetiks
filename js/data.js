@@ -188,30 +188,36 @@ export const MUSCLE_ORDER = [
 export const CYCLES = {
   calibration: {
     key: 'calibration',
-    shortLabel: 'S1–S2 Calibration',
+    shortLabel: 'Sem. 1–2 · Calib.',
     subLabel: '100 % · RIR 2',
     weightFactor: 1.0,
     setFactor: 1.0,
+    targetRir: 2,
+    setRirPlan: [2, 2, 2, 2],
     rir: 'RIR 2',
-    description: 'Prise de repères propres, tempo contrôlé, 2 reps en réserve.'
+    description: 'Semaines 1–2 : prise de repères propre à 2 répétitions en réserve (RIR 2). Base 100 %.'
   },
   cruise: {
     key: 'cruise',
-    shortLabel: 'S3+ Croisière',
-    subLabel: '100 % · RIR 1/1/0',
-    weightFactor: 1.0,
+    shortLabel: 'Sem. 3 · Surcharge',
+    subLabel: 'Auto RIR 1→0 (+4–5 %)',
+    weightFactor: 1.045,
     setFactor: 1.0,
+    targetRir: 0.5,
+    setRirPlan: [1, 1, 0, 0],
     rir: 'RIR 1 / 1 / 0',
-    description: 'Double progression linéaire active : valider le haut de fourchette pour monter au palier.'
+    description: 'Semaine 3 : charge majorée automatiquement selon la formule Epley-RIR (+4 à +5 % arrondi au palier) pour pousser à RIR 1→0.'
   },
   deload: {
     key: 'deload',
-    shortLabel: 'Décharge',
-    subLabel: '85 % · -45 % séries',
+    shortLabel: 'Sem. 4 · Décharge',
+    subLabel: '85 % S1–S3 · −45 % séries',
     weightFactor: 0.85,
     setFactor: 0.55,
+    targetRir: 3.5,
+    setRirPlan: [4, 3, 3, 3],
     rir: 'RIR 3–4',
-    description: 'Décharge non destructive : charges réduites à 85 % et volume -45 % sans modifier vos références 100 %.'
+    description: 'Semaine 4 (Deload) : 85 % de vos charges réelles validées en Sem. 1–3 et −45 % de séries, sans jamais écraser vos références 100 %.'
   }
 };
 

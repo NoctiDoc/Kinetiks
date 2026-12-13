@@ -51,12 +51,39 @@ export function roundToStep(value, step = 2.5) {
   return Math.round(num / s) * s;
 }
 
-export function calcEpley1RM(weight, reps) {
+export function calcEpley1RM(weight, reps, rir = 0) {
   const w = Number(weight) || 0;
   const r = Number(reps) || 0;
+  const reserve = Math.max(0, Number(rir) || 0);
   if (w <= 0 || r <= 0) return 0;
-  if (r === 1) return Math.round(w * 10) / 10;
-  return Math.round(w * (1 + r / 30) * 10) / 10;
+  const effectiveReps = r + reserve;
+  if (effectiveReps <= 1) return Math.round(w * 10) / 10;
+  return Math.round(w * (1 + effectiveReps / 30) * 10) / 10;
+}
+
+export function calcLoadForRepsAndRIR(oneRM, targetReps, targetRir = 0, step = 2.5) {
+  const rm = Number(oneRM) || 0;
+  const r = Math.max(1, Number(targetReps) || 1);
+  const reserve = Math.max(0, Number(targetRir) || 0);
+  if (rm <= 0) return 0;
+  const raw = rm / (1 + (r + reserve) / 30);
+  return roundToStep(raw, step || 2.5);
+}
+
+export function getCycleRirFactor(cycleKey, repMin = 10) {
+  const cycle = CYCLES[cycleKey] || CYCLES.calibration;
+  if (cycle.key === 'deload') return cycle.weightFactor; // 0.85 exact
+  const r = Math.max(4, Number(repMin) || 10);
+  const baseRir = CYCLES.calibration.targetRir; // 2
+  const targetRir = cycle.targetRir ?? 2;
+  // Formule Epley-RIR : W_target / W_base = (30 + R + RIR_base) / (30 + R + RIR_target)
+  return (30 + r + baseRir) / (30 + r + targetRir);
+}
+
+export function getSetTargetRir(cycleKey, setIndex) {
+  const cycle = CYCLES[cycleKey] || CYCLES.calibration;
+  const plan = cycle.setRirPlan || [2, 2, 2, 2];
+  return plan[Math.min(setIndex, plan.length - 1)];
 }
 
 export function formatDuration(sec) {
@@ -249,13 +276,89 @@ export function getEffectiveSetCount(exercise, cycleKey, readiness) {
   return sets;
 }
 
-export function getEffectiveWeight(baseWeight, step, cycleKey) {
-  const w = Number(baseWeight) || 0;
-  if (w <= 0) return 0;
-  const cycle = CYCLES[cycleKey] || CYCLES.calibration;
-  if (cycle.key === 'deload') {
-    return roundToStep(w * cycle.weightFactor, step || 2.5);
+export function getPeakWorkingWeightFromHistory(workouts = [], exerciseId, variantKey) {
+  // Cherche la meilleure charge réellement validée sur Sem. 1-3 (hors décharge)
+  const relevant = (workouts || []).filter((w) => w.cycle !== 'deload');
+  let best = 0;
+  for (const w of relevant) {
+    for (const ex of w.exercises || []) {
+      if (ex.exerciseId !== exerciseId || ex.variantKey !== variantKey || ex.isCardio) continue;
+      for (const s of ex.sets || []) {
+        if (s.done && Number(s.weight) > best) best = Number(s.weight);
+      }
+    }
   }
+  return best;
+}
+
+export function getLastExercisePerformance(workouts = [], exerciseId, variantKey = null) {
+  const sorted = [...(workouts || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+  for (const w of sorted) {
+    const ex = (w.exercises || []).find(
+      (e) => e.exerciseId === exerciseId && (!variantKey || e.variantKey === variantKey)
+    );
+    if (!ex) continue;
+    const doneSets = (ex.sets || []).filter((s) => s.done);
+    if (doneSets.length === 0) continue;
+    let bestSet = doneSets[0];
+    let best1RM = calcEpley1RM(bestSet.weight, bestSet.reps);
+    for (const s of doneSets) {
+      const rm = calcEpley1RM(s.weight, s.reps);
+      if (rm > best1RM) {
+        best1RM = rm;
+        bestSet = s;
+      }
+    }
+    return {
+      date: w.date,
+      cycle: w.cycle,
+      variantKey: ex.variantKey,
+      variantName: ex.variantName,
+      weight: bestSet.weight,
+      reps: bestSet.reps,
+      doneCount: doneSets.length,
+      best1RM
+    };
+  }
+  return null;
+}
+
+export function getMesocycleDeloadStatus(workouts = []) {
+  const sorted = [...(workouts || [])].sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+  let nonDeloadCount = 0;
+  for (const w of sorted) {
+    if (w.cycle === 'deload') break;
+    nonDeloadCount += 1;
+  }
+  return {
+    sessionsSinceDeload: nonDeloadCount,
+    deloadRecommended: nonDeloadCount >= 12
+  };
+}
+
+export function getEffectiveWeight(baseWeight, step, cycleKey, repMin = 10, realPeakWeight = 0) {
+  const w = Number(baseWeight) || 0;
+  const s = Number(step) || 2.5;
+  const cycle = CYCLES[cycleKey] || CYCLES.calibration;
+
+  if (cycle.key === 'deload') {
+    // Sem. 4 Décharge : 85 % de la vraie charge validée en Sem. 1-3 si disponible, sinon 85 % de la référence
+    const anchor = realPeakWeight > 0 ? realPeakWeight : w;
+    if (anchor <= 0) return 0;
+    return roundToStep(anchor * cycle.weightFactor, s);
+  }
+
+  if (w <= 0) return 0;
+
+  if (cycle.key === 'cruise') {
+    // Sem. 3 Surcharge (RIR 1->0) : ajustement Epley-RIR par rapport à la base RIR 2
+    const factor = getCycleRirFactor('cruise', repMin);
+    const scaled = roundToStep(w * factor, s);
+    // Sur les petites charges où l'arrondi absorbe +4,5 %, garantir au moins +1 palier si w >= 12 kg
+    if (scaled <= w && w >= 12) return roundToStep(w + s, s);
+    return scaled;
+  }
+
   return w;
 }
 
@@ -311,9 +414,16 @@ export function learnRatiosFromWorkout(state, completedWorkout) {
     const doneSets = exLog.sets.filter((s) => s.done && Number(s.weight) > 0);
     if (doneSets.length === 0) continue;
 
-    // Poids de travail médian/max validé sur cette variante
-    const avgWeight = doneSets.reduce((acc, s) => acc + Number(s.weight), 0) / doneSets.length;
+    const found = getExerciseById(exLog.exerciseId);
     const vKey = exLog.variantKey;
+    const variant = found ? getEffectiveVariant(state, found.exercise, vKey) : null;
+    const step = variant?.step || 2.5;
+    const repMin = exLog.repMin || found?.exercise?.repMin || 10;
+
+    // Ramène la charge validée sur l'échelle base RIR 2 si la séance était en Sem. 3 (RIR 1->0)
+    const cycleFactor = completedWorkout.cycle === 'cruise' ? getCycleRirFactor('cruise', repMin) : 1.0;
+    const avgWeightRaw = doneSets.reduce((acc, s) => acc + Number(s.weight), 0) / doneSets.length;
+    const avgWeightBase = roundToStep(avgWeightRaw / cycleFactor, step);
 
     if (!state.referenceWeights[exLog.exerciseId]) {
       state.referenceWeights[exLog.exerciseId] = {};
@@ -324,13 +434,13 @@ export function learnRatiosFromWorkout(state, completedWorkout) {
     for (const otherKey of ['A', 'B', 'C']) {
       if (otherKey === vKey) continue;
       const otherWeight = existingMap[otherKey];
-      if (typeof otherWeight === 'number' && otherWeight > 0 && avgWeight > 0) {
+      if (typeof otherWeight === 'number' && otherWeight > 0 && avgWeightBase > 0) {
         if (!state.learnedRatios[exLog.exerciseId]) {
           state.learnedRatios[exLog.exerciseId] = {};
         }
         const pairA = `${otherKey}->${vKey}`;
         const pairB = `${vKey}->${otherKey}`;
-        const empirical = avgWeight / otherWeight;
+        const empirical = avgWeightBase / otherWeight;
         const prev = state.learnedRatios[exLog.exerciseId][pairA];
         const smoothed = prev ? prev * 0.3 + empirical * 0.7 : empirical;
         state.learnedRatios[exLog.exerciseId][pairA] = Math.round(smoothed * 1000) / 1000;
@@ -338,13 +448,23 @@ export function learnRatiosFromWorkout(state, completedWorkout) {
       }
     }
 
-    // Sauvegarder la nouvelle charge de référence (avec incrément si palier validé)
-    const found = getExerciseById(exLog.exerciseId);
-    const variant = found ? getEffectiveVariant(state, found.exercise, vKey) : null;
-    const step = variant?.step || 2.5;
-    const maxWeight = Math.max(...doneSets.map((s) => Number(s.weight)));
+    const maxWeightRaw = Math.max(...doneSets.map((s) => Number(s.weight)));
+    const maxWeightBase = roundToStep(maxWeightRaw / cycleFactor, step);
     const tierHit = isProgressionTierValidated(exLog.sets, exLog.repMax);
-    existingMap[vKey] = tierHit ? roundToStep(maxWeight + step, step) : maxWeight;
+    existingMap[vKey] = tierHit ? roundToStep(maxWeightBase + step, step) : maxWeightBase;
+  }
+}
+
+export function rebuildProgressionFromHistory(state) {
+  // Recalcule de zéro les charges de référence & ratios appris depuis l'historique réel
+  // (garantit une vraie bidirectionnalité quand une séance est supprimée)
+  state.referenceWeights = {};
+  state.learnedRatios = {};
+  const chronological = [...(state.workouts || [])].sort(
+    (a, b) => (a.completedAt || 0) - (b.completedAt || 0)
+  );
+  for (const wk of chronological) {
+    learnRatiosFromWorkout(state, wk);
   }
 }
 
@@ -523,7 +643,7 @@ export function computeMuscleFatigue(workouts = [], activeWorkout = null, nowTs 
   if (activeWorkout && Array.isArray(activeWorkout.exercises)) {
     for (const exLog of activeWorkout.exercises) {
       const doneCount = (exLog.sets || []).filter((s) => s.done).length;
-      applyExerciseSets(exLog.exerciseId, doneCount, 8, 0);
+      applyExerciseSets(exLog.exerciseId, doneCount, activeWorkout.rpe || 8, 0);
     }
   }
 

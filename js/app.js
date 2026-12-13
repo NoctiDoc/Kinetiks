@@ -19,6 +19,12 @@ import {
   formatDuration,
   roundToStep,
   calcEpley1RM,
+  calcLoadForRepsAndRIR,
+  getSetTargetRir,
+  getPeakWorkingWeightFromHistory,
+  getLastExercisePerformance,
+  getMesocycleDeloadStatus,
+  rebuildProgressionFromHistory,
   getSessionById,
   getExerciseById,
   getEffectiveVariant,
@@ -90,6 +96,7 @@ let body3dViewer = null;
 let body3dMode = 'recovery'; // 'recovery' | 'volume' | 'strength'
 let body3dSelectedMuscle = null;
 let body3dSelectedRegionLabel = null;
+let liveAnimClass = '';
 
 // ----------------------------------------------------------------------------
 // Utilitaires UI (échappement XSS, toasts, Web Audio bip, téléchargement)
@@ -230,6 +237,10 @@ function startLiveTicker() {
 
 function switchTab(tabName) {
   if (!TAB_TITLES[tabName]) return;
+  if (state.prefs.activeTab === tabName) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   if (state.prefs.activeTab === 'nutrition' && tabName !== 'nutrition') {
     stopBarcodeScanner();
   }
@@ -534,10 +545,10 @@ function renderAccueil() {
         <div>
           <div class="body3d-stage">
             <div class="body3d-camera-bar">
-              <button type="button" class="cam-pill active" data-cam-preset="front">Face</button>
+              <button type="button" class="cam-pill" data-cam-preset="front">Face</button>
               <button type="button" class="cam-pill" data-cam-preset="back">Dos</button>
               <button type="button" class="cam-pill" data-cam-preset="threeQuarter">3/4</button>
-              <button type="button" class="cam-pill" data-cam-preset="toggleSpin">↻ Auto</button>
+              <button type="button" class="cam-pill active" data-cam-preset="toggleSpin">↻ Auto</button>
               <button type="button" class="cam-pill" data-cam-zoom="0.82" title="Zoomer">+</button>
               <button type="button" class="cam-pill" data-cam-zoom="1.22" title="Dézoomer">−</button>
             </div>
@@ -709,10 +720,18 @@ function renderAccueil() {
   el.querySelectorAll('[data-delete-workout]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.deleteWorkout;
-      if (!confirm('Supprimer cette séance ? La fatigue 96h, le tonnage, les PR et le mode ON/OFF seront recalculés.')) return;
+      const target = state.workouts.find((w) => w.id === id);
+      if (!confirm('Supprimer cette séance ? La fatigue 96h, le tonnage, les PR, les charges de référence et le mode ON/OFF seront recalculés.')) return;
       state.workouts = state.workouts.filter((w) => w.id !== id);
+      if (target && state.nutritionDays[target.date]) {
+        const stillHasWorkout = state.workouts.some((w) => w.date === target.date);
+        if (!stillHasWorkout && state.nutritionDays[target.date].modeOverride === 'ON') {
+          state.nutritionDays[target.date].modeOverride = null;
+        }
+      }
+      rebuildProgressionFromHistory(state);
       persistAndRender(true);
-      showToast('Séance supprimée et métriques recalculées.');
+      showToast('Séance supprimée : fatigue 3D, PR, références et Jour ON/OFF recalculés.');
     });
   });
 }
@@ -805,6 +824,13 @@ function renderSeancePrep(el) {
         <div><strong>${esc(cycle.shortLabel)} (${esc(cycle.rir)}) :</strong> ${esc(cycle.description)}</div>
       </div>
 
+      ${getMesocycleDeloadStatus(state.workouts).deloadRecommended && cycleKey !== 'deload' ? `
+        <div class="callout callout-amber" style="margin-bottom:10px;">
+          <span class="callout-icon">🔄</span>
+          <div><strong>Sem. 4 Décharge recommandée :</strong> vous avez cumulé ${getMesocycleDeloadStatus(state.workouts).sessionsSinceDeload} séances depuis votre dernière décharge (3 semaines complètes).</div>
+        </div>
+      ` : ''}
+
       ${readiness === 'tired' ? `
         <div class="callout callout-amber" style="margin-bottom:10px;">
           <span class="callout-icon">🔋</span>
@@ -869,7 +895,8 @@ function renderSeancePrep(el) {
             ${['A', 'B', 'C'].map((vKey) => {
               const v = getEffectiveVariant(state, ex, vKey);
               const refW = getReferenceWeight(state, ex, vKey);
-              const displayW = getEffectiveWeight(refW, v.step, cycleKey);
+              const realPeak = getPeakWorkingWeightFromHistory(state.workouts, ex.id, vKey);
+              const displayW = getEffectiveWeight(refW, v.step, cycleKey, ex.repMin, realPeak);
               const others = new Set(Object.entries(siblingIds).filter(([k]) => k !== vKey).map(([, id]) => id));
               return `
                 <div class="variant-card ${selKey === vKey ? 'active' : ''}">
@@ -954,11 +981,15 @@ function launchLiveSession(session) {
   const cycleKey = state.prefs.cycle || 'calibration';
   const readiness = state.prefs.readiness || 'good';
 
+  state.prefs.liveViewMode = 'focus';
+  liveAnimClass = 'live-launch-enter';
+
   const exercises = session.exercises.map((ex) => {
     const vKey = getSelectedVariantKey(state, ex.id);
     const v = getEffectiveVariant(state, ex, vKey);
     const refW = getReferenceWeight(state, ex, vKey);
-    const effW = getEffectiveWeight(refW, v.step, cycleKey);
+    const realPeak = getPeakWorkingWeightFromHistory(state.workouts, ex.id, vKey);
+    const effW = getEffectiveWeight(refW, v.step, cycleKey, ex.repMin, realPeak);
     const setCount = getEffectiveSetCount(ex, cycleKey, readiness);
 
     const sets = Array.from({ length: setCount }, () => ({
@@ -1014,6 +1045,9 @@ function renderSeanceLive(el) {
   const mediaMode = state.prefs.mediaMode || 'oss-loop';
   const activeIdx = Math.min(wk.exercises.length - 1, Math.max(0, wk.activeIndex || 0));
 
+  const animCls = liveAnimClass || '';
+  liveAnimClass = '';
+
   const renderExerciseLiveBlock = (exLog, idx) => {
     const found = getExerciseById(exLog.exerciseId);
     const baseEx = found?.exercise;
@@ -1021,9 +1055,10 @@ function renderSeanceLive(el) {
     const currentVariant = baseEx ? getEffectiveVariant(state, baseEx, exLog.variantKey) : { name: exLog.variantName, freeDbId: exLog.freeDbId };
     const tierValidated = !exLog.isCardio && isProgressionTierValidated(exLog.sets, exLog.repMax);
     const corrMsg = lastCorrNotice[exLog.exerciseId];
+    const lastPerf = !exLog.isCardio ? getLastExercisePerformance(state.workouts, exLog.exerciseId, exLog.variantKey) : null;
 
     return `
-      <article class="card" data-live-ex-idx="${idx}">
+      <article class="card ${viewMode === 'focus' ? animCls : ''}" id="live-ex-card-${idx}" data-live-ex-idx="${idx}">
         <div class="section-header" style="margin-bottom:8px;">
           <div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -1031,8 +1066,13 @@ function renderSeanceLive(el) {
               ${tierValidated ? `<span class="badge badge-green">▲ PALIER VALIDÉ (+${exLog.step} kg prochain tour)</span>` : ''}
             </div>
             <div class="section-sub">
-              Variante <strong>${exLog.variantKey}</strong> : ${esc(exLog.variantName)} · Cible ${exLog.isCardio ? `${exLog.repMin}–${exLog.repMax} min` : `${exLog.repMin}–${exLog.repMax} reps`}
+              Exo ${idx + 1}/${wk.exercises.length} · Cycle <strong>${esc(CYCLES[wk.cycle]?.shortLabel || '')}</strong> · Variante <strong>${exLog.variantKey}</strong> : ${esc(exLog.variantName)}
             </div>
+            ${lastPerf ? `
+              <div style="margin-top:6px;">
+                <span class="last-perf-pill">↺ Dernière perf (${formatDateFr(lastPerf.date).slice(0, 5)}) : ${lastPerf.weight} kg × ${lastPerf.reps} · e1RM ${formatNumberFr(lastPerf.best1RM, 1)} kg</span>
+              </div>
+            ` : ''}
           </div>
         </div>
 
@@ -1083,7 +1123,10 @@ function renderSeanceLive(el) {
         <div class="sets-list">
           ${exLog.sets.map((s, sIdx) => `
             <div class="set-row ${s.done ? 'is-done' : ''}">
-              <div class="set-idx">S${sIdx + 1}</div>
+              <div class="set-idx">
+                <div>S${sIdx + 1}</div>
+                ${!exLog.isCardio ? `<span class="set-rir-tag">RIR ${getSetTargetRir(wk.cycle, sIdx)}</span>` : ''}
+              </div>
               <div class="set-controls">
                 <div class="stepper-group">
                   <span class="stepper-label">${exLog.isCardio ? 'Pente %' : 'Charge (kg)'}</span>
@@ -1163,13 +1206,13 @@ function renderSeanceLive(el) {
       : wk.exercises.map((ex, i) => renderExerciseLiveBlock(ex, i)).join('')
     }
 
-    <!-- Navigation Précédent / Suivant en mode Focus -->
+    <!-- Navigation Précédent / Suivant sticky en mode Focus -->
     ${viewMode === 'focus' ? `
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button type="button" class="btn btn-secondary" id="btn-prev-ex" ${activeIdx === 0 ? 'disabled style="opacity:0.4"' : ''}>← Exo précédent</button>
+      <div class="live-nav-footer">
+        <button type="button" class="btn btn-secondary" id="btn-prev-ex" ${activeIdx === 0 ? 'disabled style="opacity:0.4"' : ''}>← Précédent</button>
         ${activeIdx < wk.exercises.length - 1
-          ? '<button type="button" class="btn btn-primary" id="btn-next-ex">Exo suivant →</button>'
-          : '<button type="button" class="btn btn-success" id="btn-go-summary">Bilan de fin →</button>'
+          ? `<button type="button" class="btn btn-primary" id="btn-next-ex">Exo suivant (${activeIdx + 2}/${wk.exercises.length}) →</button>`
+          : '<button type="button" class="btn btn-success" id="btn-go-summary">Terminer & Bilan →</button>'
         }
       </div>
     ` : `
@@ -1187,27 +1230,45 @@ function renderSeanceLive(el) {
     });
   });
 
+  const goToLiveExercise = (nextIdx) => {
+    if (nextIdx < 0 || nextIdx >= wk.exercises.length || nextIdx === wk.activeIndex) return;
+    liveAnimClass = nextIdx > wk.activeIndex ? 'ex-slide-next' : 'ex-slide-prev';
+    wk.activeIndex = nextIdx;
+    state.prefs.liveViewMode = 'focus';
+    persistAndRender(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   el.querySelectorAll('[data-jump-ex]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      wk.activeIndex = Number(btn.dataset.jumpEx);
-      state.prefs.liveViewMode = 'focus';
-      persistAndRender(true);
-    });
+    btn.addEventListener('click', () => goToLiveExercise(Number(btn.dataset.jumpEx)));
   });
 
-  el.querySelector('#btn-prev-ex')?.addEventListener('click', () => {
-    if (wk.activeIndex > 0) {
-      wk.activeIndex -= 1;
-      persistAndRender(true);
-    }
-  });
+  el.querySelector('#btn-prev-ex')?.addEventListener('click', () => goToLiveExercise(wk.activeIndex - 1));
+  el.querySelector('#btn-next-ex')?.addEventListener('click', () => goToLiveExercise(wk.activeIndex + 1));
 
-  el.querySelector('#btn-next-ex')?.addEventListener('click', () => {
-    if (wk.activeIndex < wk.exercises.length - 1) {
-      wk.activeIndex += 1;
-      persistAndRender(true);
+  // Geste tactile swipe gauche/droite sur la carte exercice en mode Focus
+  if (viewMode === 'focus') {
+    const focusCard = el.querySelector(`#live-ex-card-${activeIdx}`);
+    if (focusCard) {
+      let sx = 0;
+      let sy = 0;
+      focusCard.addEventListener('touchstart', (e) => {
+        if (e.target.closest('input, button')) return;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+      }, { passive: true });
+      focusCard.addEventListener('touchend', (e) => {
+        if (!sx) return;
+        const dx = e.changedTouches[0].clientX - sx;
+        const dy = e.changedTouches[0].clientY - sy;
+        sx = 0;
+        if (Math.abs(dx) > 68 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          if (dx < 0 && activeIdx < wk.exercises.length - 1) goToLiveExercise(activeIdx + 1);
+          else if (dx > 0 && activeIdx > 0) goToLiveExercise(activeIdx - 1);
+        }
+      }, { passive: true });
     }
-  });
+  }
 
   el.querySelector('#btn-cancel-live')?.addEventListener('click', () => {
     if (!confirm('Annuler la séance Live en cours ? Les séries cochées ne seront pas archivées.')) return;
@@ -1314,7 +1375,7 @@ function renderSeanceLive(el) {
     inp.addEventListener('change', () => {
       const [eIdx, sIdx] = inp.dataset.inputWeight.split(':').map(Number);
       wk.exercises[eIdx].sets[sIdx].weight = Math.max(0, parseFloat(inp.value) || 0);
-      StorageEngine.save(state);
+      persistAndRender(true);
     });
   });
 
@@ -1322,7 +1383,7 @@ function renderSeanceLive(el) {
     inp.addEventListener('change', () => {
       const [eIdx, sIdx] = inp.dataset.inputReps.split(':').map(Number);
       wk.exercises[eIdx].sets[sIdx].reps = Math.max(0, parseInt(inp.value, 10) || 0);
-      StorageEngine.save(state);
+      persistAndRender(true);
     });
   });
 
@@ -1349,8 +1410,10 @@ function renderSeanceLive(el) {
           nextLabel = `Exercice suivant : #${eIdx + 2} ${nextEx.name} (${nextEx.variantName})`;
           onDone = () => {
             if (state.activeWorkout) {
+              liveAnimClass = 'ex-slide-next';
               state.activeWorkout.activeIndex = eIdx + 1;
               persistAndRender(true);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }
           };
         } else {
@@ -1563,11 +1626,13 @@ function renderSeanceSummary(el) {
     // Apprentissage auto des ratios & mise à jour des charges de référence (sauf décharge !)
     learnRatiosFromWorkout(state, completed);
 
-    // Bascule automatique Nutrition en Jour ON pour cette date
+    // Bascule automatique Nutrition en Jour ON via détection auto (réversible si la séance est supprimée)
     if (!state.nutritionDays[completed.date]) {
       state.nutritionDays[completed.date] = { items: [], waterMl: 0, modeOverride: null };
     }
-    state.nutritionDays[completed.date].modeOverride = 'ON';
+    if (state.nutritionDays[completed.date].modeOverride === 'OFF') {
+      state.nutritionDays[completed.date].modeOverride = null;
+    }
 
     state.activeWorkout = null;
     StorageEngine.save(state);
@@ -2678,7 +2743,7 @@ function closeModal() {
 
 // 1. Modale Calculateur de Disques par côté + 1RM Epley
 function openPlateCalculatorModal() {
-  openModal('⚙ Calculateur de Disques & 1RM Epley', `
+  openModal('⚙ Disques · 1RM & Calculateur RIR', `
     <div class="card-elevated">
       <div style="font-weight:700;font-size:13.5px;margin-bottom:9px;">Disques par côté</div>
       <div class="form-grid-2" style="margin-bottom:9px;">
@@ -2699,15 +2764,28 @@ function openPlateCalculatorModal() {
     </div>
 
     <div class="card-elevated">
-      <div style="font-weight:700;font-size:13.5px;margin-bottom:9px;">Estimateur 1RM (formule d’Epley)</div>
-      <div class="form-grid-2" style="margin-bottom:9px;">
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">Estimateur 1RM ajusté RIR (Epley-Zourdos)</div>
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:9px;">
+        Prend en compte vos répétitions en réserve (RIR) pour calibrer vos charges Sem. 1–2 (RIR 2), Sem. 3 (RIR 1→0) et Sem. 4 Décharge (RIR 3–4).
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:9px;">
         <div>
-          <label class="field-label" for="rm-w">Charge soulevée (kg)</label>
+          <label class="field-label" for="rm-w">Charge (kg)</label>
           <input type="number" id="rm-w" value="80" min="1" step="2.5" inputmode="decimal">
         </div>
         <div>
-          <label class="field-label" for="rm-r">Répétitions</label>
+          <label class="field-label" for="rm-r">Reps faites</label>
           <input type="number" id="rm-r" value="8" min="1" max="20" step="1" inputmode="numeric">
+        </div>
+        <div>
+          <label class="field-label" for="rm-rir">RIR ressenti</label>
+          <select id="rm-rir">
+            <option value="0">RIR 0 (Échec)</option>
+            <option value="1">RIR 1 (RPE 9)</option>
+            <option value="2" selected>RIR 2 (RPE 8)</option>
+            <option value="3">RIR 3 (RPE 7)</option>
+            <option value="4">RIR 4 (Déch.)</option>
+          </select>
         </div>
       </div>
       <div id="rm-out"></div>
@@ -2740,15 +2818,43 @@ function openPlateCalculatorModal() {
   const update1RM = () => {
     const w = parseFloat(root.querySelector('#rm-w').value) || 0;
     const r = parseInt(root.querySelector('#rm-r').value, 10) || 1;
-    const rm = calcEpley1RM(w, r);
+    const rir = parseInt(root.querySelector('#rm-rir').value, 10) || 0;
+    const rm = calcEpley1RM(w, r, rir);
+    const rirLevels = [
+      { rir: 0, tag: 'RIR 0', sub: 'Échec' },
+      { rir: 1, tag: 'RIR 1', sub: 'Sem. 3' },
+      { rir: 2, tag: 'RIR 2', sub: 'Sem. 1-2' },
+      { rir: 3, tag: 'RIR 3', sub: 'Léger' },
+      { rir: 4, tag: 'RIR 4', sub: 'Déch.' }
+    ];
     const pcts = [95, 90, 85, 80, 75];
+
     root.querySelector('#rm-out').innerHTML = `
-      <div style="font-size:20px;font-weight:800;color:var(--amber);margin-bottom:8px;">1RM estimé : ${formatNumberFr(rm, 1)} kg</div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;text-align:center;">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="font-size:20px;font-weight:800;color:var(--amber);">1RM réel estimé : ${formatNumberFr(rm, 1)} kg</div>
+        <span class="badge">RPE ${10 - rir} · ${r + rir} reps max</span>
+      </div>
+
+      <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">Charges recommandées pour ${r} reps selon le RIR cible (palier 2,5 kg)</div>
+      <div class="rir-grid">
+        ${rirLevels.map((lv) => {
+          const targetW = calcLoadForRepsAndRIR(rm, r, lv.rir, 2.5);
+          return `
+            <div class="rir-cell ${lv.rir === rir ? 'is-active' : ''}">
+              <div style="color:var(--amber);font-weight:800;">${lv.tag}</div>
+              <strong>${formatNumberFr(targetW, 1)}</strong>
+              <div style="font-size:9.5px;color:var(--text-muted);">${lv.sub}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin:10px 0 4px;">Repères % du 1RM</div>
+      <div class="rir-grid">
         ${pcts.map((p) => `
-          <div style="background:var(--bg-base);border:1px solid var(--border);border-radius:8px;padding:6px 2px;font-size:11px;">
+          <div class="rir-cell">
             <div style="color:var(--text-muted);">${p} %</div>
-            <strong style="font-size:12.5px;">${formatNumberFr(roundToStep(rm * (p / 100), 2.5), 1)}</strong>
+            <strong>${formatNumberFr(roundToStep(rm * (p / 100), 2.5), 1)}</strong>
           </div>
         `).join('')}
       </div>
@@ -2759,6 +2865,7 @@ function openPlateCalculatorModal() {
   root.querySelector('#plate-bar-w').addEventListener('change', updatePlates);
   root.querySelector('#rm-w').addEventListener('input', update1RM);
   root.querySelector('#rm-r').addEventListener('input', update1RM);
+  root.querySelector('#rm-rir').addEventListener('change', update1RM);
   updatePlates();
   update1RM();
 }

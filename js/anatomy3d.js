@@ -321,7 +321,7 @@ export class Anatomy3DViewer {
     this.targetPhi = 0.04;
     this.distance = 3.55;
     this.targetDistance = 3.55;
-    this.autoSpin = false;
+    this.autoSpin = true;
 
     this.isDragging = false;
     this.dragMoved = false;
@@ -814,7 +814,7 @@ export class Anatomy3DViewer {
 
     this.clockTime += 0.016;
     if (this.autoSpin && !this.isDragging) {
-      this.targetTheta += 0.006;
+      this.targetTheta += 0.0048;
     }
 
     this.theta += (this.targetTheta - this.theta) * 0.1;

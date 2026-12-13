@@ -1,5 +1,5 @@
-const APP_CACHE = 'kinetiks-pro-shell-v3.0.0';
-const MEDIA_CACHE = 'kinetiks-pro-media-v3.0.0';
+const APP_CACHE = 'kinetiks-pro-shell-v4.0.0';
+const MEDIA_CACHE = 'kinetiks-pro-media-v4.0.0';
 
 const APP_SHELL = [
   './',
