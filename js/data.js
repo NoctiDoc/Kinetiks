@@ -188,7 +188,7 @@ export const MUSCLE_ORDER = [
 export const CYCLES = {
   calibration: {
     key: 'calibration',
-    shortLabel: 'Sem. 1–2 · Calib.',
+    shortLabel: 'S1–S2 Calib.',
     subLabel: '100 % · RIR 2',
     weightFactor: 1.0,
     setFactor: 1.0,
@@ -199,8 +199,8 @@ export const CYCLES = {
   },
   cruise: {
     key: 'cruise',
-    shortLabel: 'Sem. 3 · Surcharge',
-    subLabel: 'Auto RIR 1→0 (+4–5 %)',
+    shortLabel: 'S3 Surcharge',
+    subLabel: '+5 % · RIR 1→0',
     weightFactor: 1.045,
     setFactor: 1.0,
     targetRir: 0.5,
@@ -210,8 +210,8 @@ export const CYCLES = {
   },
   deload: {
     key: 'deload',
-    shortLabel: 'Sem. 4 · Décharge',
-    subLabel: '85 % S1–S3 · −45 % séries',
+    shortLabel: 'S4 Décharge',
+    subLabel: '85 % · −45 % s.',
     weightFactor: 0.85,
     setFactor: 0.55,
     targetRir: 3.5,
@@ -228,7 +228,7 @@ export const WORKOUT_PROGRAM = [
   {
     id: 'S1',
     code: 'S1',
-    shortName: 'Haut Poussée',
+    shortName: 'Poussée',
     name: 'S1 · Haut Poussée & Épaules',
     focus: 'Pectoraux, deltoïdes antérieurs/latéraux et triceps (épaule sécurisée)',
     targetMuscles: ['chest', 'shoulders', 'triceps'],
@@ -347,7 +347,7 @@ export const WORKOUT_PROGRAM = [
   {
     id: 'S2',
     code: 'S2',
-    shortName: 'Bas Quads',
+    shortName: 'Quads',
     name: 'S2 · Bas Dominante Quads & Core',
     focus: 'Pré-fatigue ischios protectrice genoux, quadriceps sans charge axiale, mollets & anti-cambrure',
     targetMuscles: ['quads', 'hamstrings', 'calves', 'abs'],
@@ -466,7 +466,7 @@ export const WORKOUT_PROGRAM = [
   {
     id: 'S3',
     code: 'S3',
-    shortName: 'Haut Tirage',
+    shortName: 'Tirage',
     name: 'S3 · Haut Tirage Dos, Posture & Biceps',
     focus: 'Correction posture bureau BTP (rétraction scapulaire, deltoïde postérieur) & rattrapage bras droit',
     targetMuscles: ['back', 'traps', 'shoulders', 'biceps', 'forearms'],
@@ -585,7 +585,7 @@ export const WORKOUT_PROGRAM = [
   {
     id: 'S4',
     code: 'S4',
-    shortName: 'Postérieur + Z2',
+    shortName: 'Post. + Z2',
     name: 'S4 · Chaîne Postérieure, Rappel Bras & Zone 2',
     focus: 'Fessiers/ischios anti-antéversion, rappel triceps/pecs, gainage profond & cardio métabolique Zone 2',
     targetMuscles: ['glutes', 'hamstrings', 'chest', 'triceps', 'abs'],

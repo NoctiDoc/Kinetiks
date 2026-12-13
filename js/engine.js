@@ -108,7 +108,7 @@ export function createDefaultState() {
       selectedSessionId: 'S1',
       cycle: 'calibration',
       readiness: 'good', // 'good' | 'medium' | 'tired'
-      mediaMode: 'oss-loop', // 'oss-loop' | 'gif-draw'
+      showPrepPhotos: true, // true: Photos trio | false: Liste rapide
       liveViewMode: 'focus', // 'focus' | 'list'
       nutritionDate: toDateKey()
     },
@@ -119,7 +119,7 @@ export function createDefaultState() {
     workouts: [],            // Séances archivées réelles uniquement
     activeWorkout: null,     // Séance Live en cours (persistée en direct)
     nutritionDays: {},       // { 'YYYY-MM-DD': { items: [], waterMl: 0, modeOverride: null | 'ON' | 'OFF' } }
-    nutritionFavorites: [],  // Vide au départ (ajout 1-tap ★)
+    nutritionFavorites: [],  // Vide au départ (ajout 1-tap favori)
     visbodyScans: INITIAL_VISBODY_SCANS.map((s) => ({ ...s }))
   };
 }

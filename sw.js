@@ -1,5 +1,5 @@
-const APP_CACHE = 'kinetiks-pro-shell-v4.0.0';
-const MEDIA_CACHE = 'kinetiks-pro-media-v4.0.0';
+const APP_CACHE = 'kinetiks-pro-shell-v5.0.0';
+const MEDIA_CACHE = 'kinetiks-pro-media-v5.0.0';
 
 const APP_SHELL = [
   './',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   './icons/icon-192.svg',
   './icons/icon-512.svg',
   './assets/anatomy/manifest.json',
+  './js/icons.js',
   './js/data.js',
   './js/engine.js',
   './js/anatomy3d.js',

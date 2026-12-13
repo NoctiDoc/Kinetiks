@@ -77,6 +77,7 @@ import {
 
 import { runVisbodyOcr } from './ocr-visbody.js';
 import { Anatomy3DViewer } from './anatomy3d.js';
+import { svgIcon } from './icons.js';
 
 // ----------------------------------------------------------------------------
 // État global & Timers (rendu synchrone 0 ms dès le chargement)
@@ -182,13 +183,6 @@ function updateShellChrome() {
   const titleEl = document.getElementById('desktop-page-title');
   if (titleEl) titleEl.textContent = TAB_TITLES[activeTab] || 'Kinetiks Pro';
 
-  // Vue Grand / Compact toggle
-  const mediaBtn = document.getElementById('btn-media-toggle');
-  const mediaLbl = document.getElementById('media-toggle-label');
-  const isCompact = state.prefs.mediaMode === 'compact';
-  document.body.classList.toggle('media-compact', isCompact);
-  if (mediaLbl) mediaLbl.textContent = isCompact ? '🖼️ Vue Compact' : '🖼️ Vue Grand';
-  if (mediaBtn) mediaBtn.classList.toggle('is-gif', isCompact);
 
   // Nav active states
   document.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -437,7 +431,7 @@ function renderAccueil() {
           <span class="badge badge-amber">Cycle : ${esc(CYCLES[state.activeWorkout.cycle]?.shortLabel || '')}</span>
           <span class="badge">Séries validées : ${countDoneSets(state.activeWorkout)} / ${countTotalSets(state.activeWorkout)}</span>
         </div>
-        <button type="button" class="btn btn-primary btn-full" id="btn-hero-resume">▶ Reprendre la séance Live</button>
+        <button type="button" class="btn btn-primary btn-full" id="btn-hero-resume">${svgIcon('play', 14)} Reprendre la séance Live</button>
       </div>
     `
     : `
@@ -461,9 +455,9 @@ function renderAccueil() {
     `;
 
   const readinessOptions = [
-    { key: 'good', ico: '⚡', label: 'En forme' },
-    { key: 'medium', ico: '🙂', label: 'Moyen' },
-    { key: 'tired', ico: '🔋', label: 'Fatigué' }
+    { key: 'good', ico: svgIcon('bolt', 17), label: 'En forme' },
+    { key: 'medium', ico: svgIcon('activity', 17), label: 'Moyen' },
+    { key: 'tired', ico: svgIcon('batteryLow', 17), label: 'Fatigué' }
   ];
 
   el.innerHTML = `
@@ -486,7 +480,7 @@ function renderAccueil() {
       <div class="kpi-card">
         ${renderKpiRingSVG(sessionsPct, '#22C55E')}
         <div class="kpi-info">
-          <div class="kpi-label">Séances semaine</div>
+          <div class="kpi-label">Semaine</div>
           <div class="kpi-val">${weekly.sessionsThisWeek} / 4</div>
           <div class="kpi-sub">Split Haut/Bas 4J</div>
         </div>
@@ -495,7 +489,7 @@ function renderAccueil() {
       <div class="kpi-card">
         ${renderKpiRingSVG(volPct, '#F59E0B')}
         <div class="kpi-info">
-          <div class="kpi-label">Volume 7 jours</div>
+          <div class="kpi-label">Volume 7j</div>
           <div class="kpi-val">${formatNumberFr(weekly.tonnage7dTons, 1)} t</div>
           <div class="kpi-sub">${weekly.tonnage7dKg.toLocaleString('fr-FR')} kg soulevés</div>
         </div>
@@ -504,7 +498,7 @@ function renderAccueil() {
       <div class="kpi-card">
         ${renderKpiRingSVG(protPct, '#38BDF8')}
         <div class="kpi-info">
-          <div class="kpi-label">Protéines · Jour ${todayTargets.mode}</div>
+          <div class="kpi-label">Protéines ${todayTargets.mode}</div>
           <div class="kpi-val">${Math.round(todayTotals.p)} / ${todayTargets.proteinG} g</div>
           <div class="kpi-sub">${todayTotals.kcal} / ${todayTargets.kcal} kcal</div>
         </div>
@@ -515,7 +509,7 @@ function renderAccueil() {
         <div class="kpi-info">
           <div class="kpi-label">FFMI ajusté</div>
           <div class="kpi-val">${formatNumberFr(clinical.ffmiNormalized, 1)}</div>
-          <div class="kpi-sub">Bras D : ${clinical.armDeltaG} g (${clinical.armDeltaPct > 0 ? '+' : ''}${formatNumberFr(clinical.armDeltaPct, 1)} % G)</div>
+          <div class="kpi-sub">Bras D ${clinical.armDeltaG} g</div>
         </div>
       </div>
     </div>
@@ -544,15 +538,18 @@ function renderAccueil() {
       <div class="body3d-layout">
         <div>
           <div class="body3d-stage">
-            <div class="body3d-camera-bar">
-              <button type="button" class="cam-pill" data-cam-preset="front">Face</button>
-              <button type="button" class="cam-pill" data-cam-preset="back">Dos</button>
-              <button type="button" class="cam-pill" data-cam-preset="threeQuarter">3/4</button>
-              <button type="button" class="cam-pill active" data-cam-preset="toggleSpin">↻ Auto</button>
-              <button type="button" class="cam-pill" data-cam-zoom="0.82" title="Zoomer">+</button>
-              <button type="button" class="cam-pill" data-cam-zoom="1.22" title="Dézoomer">−</button>
+            <div class="body3d-controls-row">
+              <div class="body3d-cam-group">
+                <button type="button" class="cam-pill" data-cam-preset="front">Face</button>
+                <button type="button" class="cam-pill" data-cam-preset="back">Dos</button>
+                <button type="button" class="cam-pill" data-cam-preset="threeQuarter">3/4</button>
+                <button type="button" class="cam-pill active" data-cam-preset="toggleSpin">${svgIcon('rotate', 13)}<span>Auto</span></button>
+              </div>
+              <div class="body3d-cam-group">
+                <button type="button" class="cam-pill cam-pill-icon" data-cam-zoom="1.22" aria-label="Dézoomer">${svgIcon('minus', 13)}</button>
+                <button type="button" class="cam-pill cam-pill-icon" data-cam-zoom="0.82" aria-label="Zoomer">${svgIcon('plus', 13)}</button>
+              </div>
             </div>
-            <div class="body3d-hint" id="body3d-hint">Glisser 360° · Taper un muscle</div>
 
             <div class="body3d-loading-pill" id="body3d-loading-pill" hidden>
               <div id="body3d-loading-txt">Chargement 3D…</div>
@@ -574,7 +571,7 @@ function renderAccueil() {
             <button type="button" class="body3d-mode-btn ${body3dMode === 'volume' ? 'active' : ''}" data-body3d-mode="volume">Volume</button>
             <button type="button" class="body3d-mode-btn ${body3dMode === 'strength' ? 'active' : ''}" data-body3d-mode="strength">Force</button>
           </div>
-          <div class="body3d-credit">Anatomie 3D médicale : Z-Anatomy / BodyParts3D (CC BY-SA 4.0) · 126 régions</div>
+          <div class="body3d-credit" id="body3d-hint">Glisser 360° · Taper un muscle · Z-Anatomy (CC BY-SA 4.0)</div>
         </div>
 
         <div class="muscle-bars-grid" id="body3d-muscle-bars" style="margin-top:12px;">
@@ -657,7 +654,7 @@ function renderAccueil() {
         const hint = el.querySelector('#body3d-hint');
         if (hint) {
           hint.textContent = mode === 'glb3d'
-            ? `${label} · Glisser 360° · Taper un muscle`
+            ? 'Glisser 360° · Taper un muscle · Z-Anatomy 3D (126 régions)'
             : 'Mode 2.5D hors-ligne · Taper un muscle';
         }
       }
@@ -752,7 +749,7 @@ function renderAsymmetryBannerHTML() {
   const m = computeVisbodyMetrics(latest, null, state.profile);
   return `
     <div class="callout callout-amber">
-      <span class="callout-icon">⚖️</span>
+      <span class="callout-icon">${svgIcon('scale', 14)}</span>
       <div>
         <strong>Protocole Asymétrie Bras Droit (${m.armDeltaG} g / +${formatNumberFr(m.armDeltaPct, 1)} % à gauche) :</strong>
         commencez <strong>toujours par le Bras Droit</strong> et plafonnez le Bras Gauche exactement au même nombre de répétitions.
@@ -820,33 +817,33 @@ function renderSeancePrep(el) {
       </div>
 
       <div class="callout ${cycleKey === 'deload' ? 'callout-amber' : ''}" style="margin-bottom:10px;">
-        <span class="callout-icon">${cycleKey === 'deload' ? '🛡️' : '🎯'}</span>
+        <span class="callout-icon">${svgIcon(cycleKey === 'deload' ? 'shield' : 'target', 14)}</span>
         <div><strong>${esc(cycle.shortLabel)} (${esc(cycle.rir)}) :</strong> ${esc(cycle.description)}</div>
       </div>
 
       ${getMesocycleDeloadStatus(state.workouts).deloadRecommended && cycleKey !== 'deload' ? `
         <div class="callout callout-amber" style="margin-bottom:10px;">
-          <span class="callout-icon">🔄</span>
+          <span class="callout-icon">${svgIcon('refresh', 14)}</span>
           <div><strong>Sem. 4 Décharge recommandée :</strong> vous avez cumulé ${getMesocycleDeloadStatus(state.workouts).sessionsSinceDeload} séances depuis votre dernière décharge (3 semaines complètes).</div>
         </div>
       ` : ''}
 
       ${readiness === 'tired' ? `
         <div class="callout callout-amber" style="margin-bottom:10px;">
-          <span class="callout-icon">🔋</span>
+          <span class="callout-icon">${svgIcon('batteryLow', 14)}</span>
           <div><strong>Forme « Fatigué » active :</strong> −1 série appliquée automatiquement sur tous les exercices accessoires.</div>
         </div>
       ` : ''}
 
       <button type="button" class="btn btn-primary btn-full" id="btn-launch-live">
-        ▶ Lancer la séance Live (${esc(session.id)})
+        ${svgIcon('play', 14)} Lancer la séance Live (${esc(session.id)})
       </button>
     </div>
 
     <!-- Échauffement pliable 50% / 75% / 90% -->
     <details class="warmup-details">
       <summary>
-        <span>🔥 Protocole d’échauffement articulaire & gammes montantes</span>
+        <span>${svgIcon('flame', 15)} Protocole d’échauffement & gammes montantes</span>
         <span class="badge">50 / 75 / 90 %</span>
       </summary>
       <div class="warmup-steps">
@@ -859,7 +856,16 @@ function renderSeancePrep(el) {
       </p>
     </details>
 
-    <!-- Liste des 6 exercices avec trios A/B/C imagés + édition ✎ -->
+    <!-- Barre d'affichage réelle : Photos ou Liste rapide sans images -->
+    <div class="prep-toolbar">
+      <span class="section-sub" style="font-weight:700;">${session.exercises.length} exercices · Trios A / B / C</span>
+      <div class="day-mode-toggle">
+        <button type="button" class="day-mode-btn ${state.prefs.showPrepPhotos !== false ? 'active' : ''}" data-prep-photos="1">${svgIcon('image', 13)} Photos</button>
+        <button type="button" class="day-mode-btn ${state.prefs.showPrepPhotos === false ? 'active' : ''}" data-prep-photos="0">${svgIcon('list', 13)} Liste</button>
+      </div>
+    </div>
+
+    <!-- Liste des 6 exercices avec trios A/B/C (Photos ou Liste rapide) -->
     ${session.exercises.map((ex, idx) => {
       const selKey = getSelectedVariantKey(state, ex.id);
       const effSets = getEffectiveSetCount(ex, cycleKey, readiness);
@@ -885,34 +891,55 @@ function renderSeancePrep(el) {
           </div>
 
           <div class="callout">
-            <span class="callout-icon">📐</span>
+            <span class="callout-icon">${svgIcon('compass', 14)}</span>
             <div>${esc(ex.biomechNote)}</div>
           </div>
 
           ${ex.unilateralArm ? renderAsymmetryBannerHTML() : ''}
 
-          <div class="variant-trio">
-            ${['A', 'B', 'C'].map((vKey) => {
-              const v = getEffectiveVariant(state, ex, vKey);
-              const refW = getReferenceWeight(state, ex, vKey);
-              const realPeak = getPeakWorkingWeightFromHistory(state.workouts, ex.id, vKey);
-              const displayW = getEffectiveWeight(refW, v.step, cycleKey, ex.repMin, realPeak);
-              const others = new Set(Object.entries(siblingIds).filter(([k]) => k !== vKey).map(([, id]) => id));
-              return `
-                <div class="variant-card ${selKey === vKey ? 'active' : ''}">
-                  <span class="variant-letter">${vKey}</span>
-                  <button type="button" class="variant-edit-btn" data-edit-variant="${ex.id}:${vKey}" title="Remplacer la variante ${vKey}">✎</button>
-                  <button type="button" class="variant-select-area" data-pick-variant="${ex.id}:${vKey}">
-                    ${renderExerciseMediaHTML(v, primaryMuscle, mediaMode, others)}
-                    <div class="variant-body">
-                      <div class="variant-name">${esc(v.name)}</div>
-                      <div class="variant-weight-hint">${ex.isCardio ? `Pente/Niv. ${displayW}` : (displayW > 0 ? `${formatNumberFr(displayW, displayW % 1 ? 1 : 0)} kg` : 'Poids corps')} · ${esc(v.equipment)}</div>
+          ${state.prefs.showPrepPhotos !== false ? `
+            <div class="variant-trio">
+              ${['A', 'B', 'C'].map((vKey) => {
+                const v = getEffectiveVariant(state, ex, vKey);
+                const refW = getReferenceWeight(state, ex, vKey);
+                const realPeak = getPeakWorkingWeightFromHistory(state.workouts, ex.id, vKey);
+                const displayW = getEffectiveWeight(refW, v.step, cycleKey, ex.repMin, realPeak);
+                const others = new Set(Object.entries(siblingIds).filter(([k]) => k !== vKey).map(([, id]) => id));
+                return `
+                  <div class="variant-card ${selKey === vKey ? 'active' : ''}">
+                    <span class="variant-letter">${vKey}</span>
+                    <button type="button" class="variant-edit-btn" data-edit-variant="${ex.id}:${vKey}" title="Remplacer la variante ${vKey}" aria-label="Modifier variante ${vKey}">${svgIcon('edit', 13)}</button>
+                    <button type="button" class="variant-select-area" data-pick-variant="${ex.id}:${vKey}">
+                      ${renderExerciseMediaHTML(v, primaryMuscle, mediaMode, others)}
+                      <div class="variant-body">
+                        <div class="variant-name">${esc(v.name)}</div>
+                        <div class="variant-weight-hint">${ex.isCardio ? `Pente ${displayW}` : (displayW > 0 ? `${formatNumberFr(displayW, displayW % 1 ? 1 : 0)} kg` : 'PDC')} · ${esc(v.equipment)}</div>
+                      </div>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="prep-list-trio">
+              ${['A', 'B', 'C'].map((vKey) => {
+                const v = getEffectiveVariant(state, ex, vKey);
+                const refW = getReferenceWeight(state, ex, vKey);
+                const realPeak = getPeakWorkingWeightFromHistory(state.workouts, ex.id, vKey);
+                const displayW = getEffectiveWeight(refW, v.step, cycleKey, ex.repMin, realPeak);
+                return `
+                  <div class="prep-list-pill ${selKey === vKey ? 'active' : ''}" data-pick-variant="${ex.id}:${vKey}" role="button" tabindex="0">
+                    <div class="prep-list-top">
+                      <span class="prep-list-letter">${vKey}</span>
+                      <button type="button" class="prep-list-edit" data-edit-variant="${ex.id}:${vKey}" title="Remplacer la variante ${vKey}" aria-label="Modifier variante ${vKey}">${svgIcon('edit', 12)}</button>
                     </div>
-                  </button>
-                </div>
-              `;
-            }).join('')}
-          </div>
+                    <div class="variant-name" style="min-height:26px;">${esc(v.name)}</div>
+                    <div class="variant-weight-hint">${ex.isCardio ? `Pente ${displayW}` : (displayW > 0 ? `${formatNumberFr(displayW, displayW % 1 ? 1 : 0)} kg` : 'PDC')}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
 
           ${corrMsg ? `<div class="corr-banner">${esc(corrMsg)}</div>` : ''}
         </article>
@@ -920,7 +947,7 @@ function renderSeancePrep(el) {
     }).join('')}
 
     <button type="button" class="btn btn-primary btn-full" id="btn-launch-live-bottom">
-      ▶ Lancer la séance Live (${esc(session.id)})
+      ${svgIcon('play', 14)} Lancer la séance Live (${esc(session.id)})
     </button>
   `;
 
@@ -930,6 +957,13 @@ function renderSeancePrep(el) {
   el.querySelectorAll('[data-select-session]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.prefs.selectedSessionId = btn.dataset.selectSession;
+      persistAndRender(true);
+    });
+  });
+
+  el.querySelectorAll('[data-prep-photos]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.prefs.showPrepPhotos = btn.dataset.prepPhotos === '1';
       persistAndRender(true);
     });
   });
@@ -1063,7 +1097,7 @@ function renderSeanceLive(el) {
           <div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <h3 class="section-title" style="font-size:16px;">#${idx + 1} · ${esc(exLog.name)}</h3>
-              ${tierValidated ? `<span class="badge badge-green">▲ PALIER VALIDÉ (+${exLog.step} kg prochain tour)</span>` : ''}
+              ${tierValidated ? `<span class="badge badge-green">${svgIcon('trendingUp', 12)} PALIER VALIDÉ (+${exLog.step} kg)</span>` : ''}
             </div>
             <div class="section-sub">
               Exo ${idx + 1}/${wk.exercises.length} · Cycle <strong>${esc(CYCLES[wk.cycle]?.shortLabel || '')}</strong> · Variante <strong>${exLog.variantKey}</strong> : ${esc(exLog.variantName)}
@@ -1082,19 +1116,19 @@ function renderSeanceLive(el) {
           </div>
         ` : ''}
 
-        <!-- Switch A/B/C & édition ✎ directement en Live -->
+        <!-- Switch A/B/C mobile-safe (zéro débordement 360px+) -->
         ${baseEx ? `
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;">
+          <div class="live-variant-bar">
             ${['A', 'B', 'C'].map((k) => {
               const v = getEffectiveVariant(state, baseEx, k);
               return `
-                <div style="position:relative;display:flex;">
-                  <button type="button" class="btn btn-sm ${exLog.variantKey === k ? 'btn-primary' : 'btn-secondary'}" style="width:100%;padding-right:28px;justify-content:flex-start;overflow:hidden;" data-live-switch="${idx}:${k}">
+                <button type="button" class="live-var-btn ${exLog.variantKey === k ? 'active' : ''}" data-live-switch="${idx}:${k}">
+                  <div class="live-var-head">
                     <span>${k}</span>
-                    <span style="overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:11px;">${esc(v.name)}</span>
-                  </button>
-                  <button type="button" class="variant-edit-btn" style="top:4px;right:4px;width:24px;height:24px;font-size:12px;" data-edit-variant="${exLog.exerciseId}:${k}" title="Modifier variante ${k}">✎</button>
-                </div>
+                    <span class="live-var-eq">${esc(v.equipment)}</span>
+                  </div>
+                  <div class="live-var-name">${esc(v.name)}</div>
+                </button>
               `;
             }).join('')}
           </div>
@@ -1103,23 +1137,32 @@ function renderSeanceLive(el) {
         ${corrMsg ? `<div class="corr-banner" style="margin-bottom:10px;">${esc(corrMsg)}</div>` : ''}
 
         <div class="callout" style="margin-bottom:9px;">
-          <span class="callout-icon">📐</span>
+          <span class="callout-icon">${svgIcon('compass', 14)}</span>
           <div>${esc(exLog.biomechNote)}</div>
         </div>
 
         ${exLog.unilateralArm ? `<div style="margin-bottom:9px;">${renderAsymmetryBannerHTML()}</div>` : ''}
 
-        <!-- Action Double Progression : Appliquer S1 aux autres séries -->
-        ${exLog.sets.length > 1 ? `
-          <div class="live-ex-actions" style="margin-bottom:9px;">
+        <!-- Actions rapides : Copier S1, Modifier variante, + Série -->
+        <div class="live-ex-actions" style="margin-bottom:9px;">
+          ${exLog.sets.length > 1 ? `
             <button type="button" class="btn btn-secondary btn-sm" data-apply-s1="${idx}">
-              ⇄ Appliquer S1 aux autres séries
+              ${svgIcon('repeat', 13)} Copier S1
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-add-set="${idx}">+ Série</button>
+          ` : '<span></span>'}
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${baseEx ? `
+              <button type="button" class="btn btn-ghost btn-sm" data-edit-variant="${exLog.exerciseId}:${exLog.variantKey}" title="Remplacer la variante ${exLog.variantKey}">
+                ${svgIcon('edit', 13)} Variantes
+              </button>
+            ` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-add-set="${idx}">
+              ${svgIcon('plus', 13)} Série
+            </button>
           </div>
-        ` : ''}
+        </div>
 
-        <!-- Liste des séries (bouton ✓ 44x44px aligné à droite) -->
+        <!-- Liste des séries (bouton valider 44x44px aligné à droite) -->
         <div class="sets-list">
           ${exLog.sets.map((s, sIdx) => `
             <div class="set-row ${s.done ? 'is-done' : ''}">
@@ -1145,9 +1188,7 @@ function renderSeanceLive(el) {
                   </div>
                 </div>
               </div>
-              <button type="button" class="set-check-btn ${s.done ? 'done' : ''}" data-toggle-set="${idx}:${sIdx}" aria-label="Valider série ${sIdx + 1}">
-                ✓
-              </button>
+              <button type="button" class="set-check-btn ${s.done ? 'done' : ''}" data-toggle-set="${idx}:${sIdx}" aria-label="Valider série ${sIdx + 1}">${svgIcon('check', 20)}</button>
             </div>
           `).join('')}
         </div>
@@ -1193,7 +1234,7 @@ function renderSeanceLive(el) {
           const isAct = i === activeIdx;
           return `
             <button type="button" class="stepper-chip ${allDone ? 'done' : ''} ${isAct && viewMode === 'focus' ? 'active' : ''}" data-jump-ex="${i}">
-              #${i + 1} ${allDone ? '✓' : (isAct ? '●' : '')}
+              #${i + 1} ${allDone ? svgIcon('check', 12) : ''}
             </button>
           `;
         }).join('')}
@@ -1387,7 +1428,7 @@ function renderSeanceLive(el) {
     });
   });
 
-  // Bouton validation série ✓ (44x44px) -> met à jour fatigue + lance chrono repos immersif
+  // Bouton validation série valider (44x44px) -> met à jour fatigue + lance chrono repos immersif
   el.querySelectorAll('[data-toggle-set]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const [eIdx, sIdx] = btn.dataset.toggleSet.split(':').map(Number);
@@ -1525,7 +1566,7 @@ function renderRestOverlay() {
 }
 
 // ----------------------------------------------------------------------------
-// Bilan de fin de séance (Durée, Tonnage, PR 🏆, RPE, Note -> Archivage + Jour ON)
+// Bilan de fin de séance (Durée, Tonnage, PR PR, RPE, Note -> Archivage + Jour ON)
 // ----------------------------------------------------------------------------
 function renderSeanceSummary(el) {
   const wk = state.activeWorkout;
@@ -1554,7 +1595,7 @@ function renderSeanceSummary(el) {
           <div class="stat-tile-val">${tonnageKg.toLocaleString('fr-FR')} kg</div>
         </div>
         <div class="stat-tile">
-          <div class="stat-tile-label">Nouveaux PR 🏆</div>
+          <div class="stat-tile-label">Nouveaux PR</div>
           <div class="stat-tile-val" style="color:var(--amber);">${newPRs.length}</div>
         </div>
       </div>
@@ -1562,7 +1603,7 @@ function renderSeanceSummary(el) {
 
     ${newPRs.length > 0 ? `
       <div class="card">
-        <div class="section-header"><h3 class="section-title">🏆 Nouveaux Records (1RM Epley)</h3></div>
+        <div class="section-header"><h3 class="section-title">${svgIcon('trophy', 16)} Nouveaux Records (1RM Epley)</h3></div>
         <div class="history-list">
           ${newPRs.map((pr) => `
             <div class="food-item-row">
@@ -1570,7 +1611,7 @@ function renderSeanceSummary(el) {
                 <div class="food-item-name">${esc(pr.name)} · ${esc(pr.variantName)}</div>
                 <div class="food-item-macros">Série : ${pr.weight} kg × ${pr.reps} → <strong>1RM estimé ${formatNumberFr(pr.new1RM, 1)} kg</strong> ${pr.prev1RM > 0 ? `(ancien : ${formatNumberFr(pr.prev1RM, 1)} kg)` : '(premier repère)'}</div>
               </div>
-              <span class="badge badge-amber">PR 🏆</span>
+              <span class="badge badge-amber">${svgIcon('trophy', 12)} PR</span>
             </div>
           `).join('')}
         </div>
@@ -1593,7 +1634,7 @@ function renderSeanceSummary(el) {
 
       <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:14px;">
         <button type="button" class="btn btn-secondary" id="btn-back-live">← Retour Live</button>
-        <button type="button" class="btn btn-success" id="btn-archive-workout">✓ Archiver la séance</button>
+        <button type="button" class="btn btn-success" id="btn-archive-workout">${svgIcon('check', 15)} Archiver la séance</button>
       </div>
     </div>
   `;
@@ -1710,7 +1751,7 @@ function renderNutrition() {
       <div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--border);">
         <div class="water-row">
           <div style="font-size:13px;">
-            💧 <strong>Hydratation :</strong> <span class="tabular">${formatNumberFr(totals.waterMl / 1000, 2)} / ${formatNumberFr(targets.waterMl / 1000, 1)} L</span>
+            ${svgIcon('droplet', 15)} <strong>Hydratation :</strong> <span class="tabular">${formatNumberFr(totals.waterMl / 1000, 2)} / ${formatNumberFr(targets.waterMl / 1000, 1)} L</span>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-secondary btn-sm" data-water="-250">−250 ml</button>
@@ -1724,11 +1765,11 @@ function renderNutrition() {
 
     <!-- 3 Modes de saisie ultra-rapide + Mes Favoris -->
     <div class="card">
-      <div class="nutri-input-tabs" style="grid-template-columns:repeat(4,1fr);">
-        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'text' ? 'active' : ''}" data-ntab="text">📝 Texte</button>
-        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'off' ? 'active' : ''}" data-ntab="off">📷 Scan/OFF</button>
-        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'ciqual' ? 'active' : ''}" data-ntab="ciqual">⚖️ CIQUAL</button>
-        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'favs' ? 'active' : ''}" data-ntab="favs">★ Favoris (${favs.length})</button>
+      <div class="nutri-input-tabs">
+        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'text' ? 'active' : ''}" data-ntab="text">${svgIcon('text', 15)}<span>Texte</span></button>
+        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'off' ? 'active' : ''}" data-ntab="off">${svgIcon('barcode', 15)}<span>Scan</span></button>
+        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'ciqual' ? 'active' : ''}" data-ntab="ciqual">${svgIcon('scale', 15)}<span>CIQUAL</span></button>
+        <button type="button" class="nutri-tab-btn ${nutriSubTab === 'favs' ? 'active' : ''}" data-ntab="favs">${svgIcon('star', 15)}<span>Favoris (${favs.length})</span></button>
       </div>
 
       <div id="nutri-panel-body"></div>
@@ -1754,8 +1795,8 @@ function renderNutrition() {
                   <div class="food-item-macros">${item.kcal} kcal · P ${item.p}g · G ${item.c}g · L ${item.f}g</div>
                 </div>
                 <div class="food-item-actions">
-                  <button type="button" class="icon-btn ${isFav(item.name) ? 'fav-active' : ''}" data-toggle-fav="${esc(item.id)}" title="Ajouter / retirer des favoris">★</button>
-                  <button type="button" class="icon-btn" data-del-food="${esc(item.id)}" title="Supprimer">✕</button>
+                  <button type="button" class="icon-btn ${isFav(item.name) ? 'fav-active' : ''}" data-toggle-fav="${esc(item.id)}" title="Ajouter / retirer des favoris">${svgIcon(isFav(item.name) ? 'starFill' : 'star', 15)}</button>
+                  <button type="button" class="icon-btn" data-del-food="${esc(item.id)}" title="Supprimer">${svgIcon('x', 15)}</button>
                 </div>
               </div>
             `).join('')}
@@ -1879,7 +1920,7 @@ function toggleFavoriteItem(item) {
       c: item.c,
       f: item.f
     });
-    showToast('Ajouté à Mes Favoris ★');
+    showToast('Ajouté à Mes Favoris.');
   }
 }
 
@@ -1911,15 +1952,15 @@ function renderNutritionSubPanel(container, dateKey) {
     container.innerHTML = `
       <div id="qr-scanner-region" class="scanner-box" hidden></div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-start-scan">📷 Ouvrir la caméra (Code-barres)</button>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-stop-scan" hidden>■ Arrêter caméra</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-start-scan">${svgIcon('camera', 14)} Ouvrir caméra (Code-barres)</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-stop-scan" hidden>${svgIcon('stop', 13)} Arrêter caméra</button>
       </div>
       <div style="display:flex;gap:7px;margin-bottom:10px;">
         <input type="text" id="off-query-input" placeholder="Nom produit ou code-barres EAN (Open Food Facts)…">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-off-search">Chercher</button>
       </div>
       ${offLoading ? '<div class="empty-state">Recherche sur Open Food Facts…</div>' : ''}
-      ${offError ? `<div class="callout callout-red" style="margin-bottom:8px;"><span>⚠️</span><div>${esc(offError)}</div></div>` : ''}
+      ${offError ? `<div class="callout callout-red" style="margin-bottom:8px;"><span class="callout-icon">${svgIcon('alert', 14)}</span><div>${esc(offError)}</div></div>` : ''}
       <div class="history-list" id="off-results-list">
         ${offResults.map((p, idx) => `
           <div class="food-item-row" style="flex-direction:column;align-items:stretch;gap:8px;">
@@ -2102,7 +2143,7 @@ function renderNutritionSubPanel(container, dateKey) {
   // Onglet Mes Favoris (vide par défaut)
   const favs = state.nutritionFavorites || [];
   if (favs.length === 0) {
-    container.innerHTML = '<div class="empty-state">Aucun favori enregistré. Appuyez sur ★ à côté d’un aliment du journal pour le sauvegarder ici en 1 tap.</div>';
+    container.innerHTML = '<div class="empty-state">Aucun favori enregistré. Appuyez sur l’étoile à côté d’un aliment du journal pour le sauvegarder ici en 1 tap.</div>';
     return;
   }
   container.innerHTML = `
@@ -2115,7 +2156,7 @@ function renderNutritionSubPanel(container, dateKey) {
           </div>
           <div class="food-item-actions">
             <button type="button" class="btn btn-primary btn-sm" data-add-fav="${esc(fav.id)}">+ Ajouter</button>
-            <button type="button" class="icon-btn" data-remove-fav="${esc(fav.id)}" title="Retirer">✕</button>
+            <button type="button" class="icon-btn" data-remove-fav="${esc(fav.id)}" title="Retirer">${svgIcon('x', 14)}</button>
           </div>
         </div>
       `).join('')}
@@ -2144,7 +2185,7 @@ function openCiqualReviewModal(parseRes, dateKey) {
     openModal('Vérification CIQUAL (éditable)', `
       ${parseRes.unmatched.length > 0 ? `
         <div class="callout callout-amber">
-          <span class="callout-icon">⚠️</span>
+          <span class="callout-icon">${svgIcon('alert', 14)}</span>
           <div>Non reconnus (ignorés) : <strong>${esc(parseRes.unmatched.join(', '))}</strong></div>
         </div>
       ` : ''}
@@ -2153,7 +2194,7 @@ function openCiqualReviewModal(parseRes, dateKey) {
           <div class="card-elevated" style="display:flex;flex-direction:column;gap:7px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <strong style="font-size:13.5px;">${esc(it.name)}</strong>
-              <button type="button" class="icon-btn" data-rev-del="${idx}">✕</button>
+              <button type="button" class="icon-btn" data-rev-del="${idx}">${svgIcon('x', 14)}</button>
             </div>
             <div style="display:grid;grid-template-columns:95px 1fr;gap:8px;align-items:center;">
               <div>
@@ -2168,7 +2209,7 @@ function openCiqualReviewModal(parseRes, dateKey) {
         `).join('')}
       </div>
       <button type="button" class="btn btn-primary btn-full" id="btn-confirm-ciqual-batch">
-        ✓ Ajouter ${items.length} aliment(s) au journal
+        ${svgIcon('check', 15)} Ajouter ${items.length} aliment(s) au journal
       </button>
     `);
 
@@ -2230,12 +2271,12 @@ function renderVisbody() {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;">
+      <div class="grid-2-mobile-stack">
         <label class="btn btn-primary" for="visbody-ocr-file" style="cursor:pointer;">
-          📷 Scanner photo Visbody (OCR local)
+          ${svgIcon('camera', 16)} Scanner photo Visbody (OCR)
         </label>
         <input type="file" id="visbody-ocr-file" accept="image/*" hidden>
-        <button type="button" class="btn btn-secondary" id="btn-visbody-manual">+ Saisie manuelle</button>
+        <button type="button" class="btn btn-secondary" id="btn-visbody-manual">${svgIcon('plus', 15)} Saisie manuelle</button>
       </div>
       <div id="ocr-progress-box" hidden style="margin-top:10px;">
         <div style="font-size:12px;color:var(--amber);font-weight:700;margin-bottom:5px;" id="ocr-progress-label">Préparation OCR…</div>
@@ -2246,7 +2287,7 @@ function renderVisbody() {
     <!-- Alerte Bruit Hydrique Automatique -->
     ${clinical.waterNoiseAlert ? `
       <div class="callout callout-red">
-        <span class="callout-icon">💧</span>
+        <span class="callout-icon">${svgIcon('droplet', 14)}</span>
         <div>
           <strong>Alerte Bruit Hydrique / Digestif détectée :</strong> ${esc(clinical.waterNoiseReason)}.
           Une hausse rapide du poids total avec ECW élevé traduit une rétention extracellulaire, pas une prise de masse grasse réelle.
@@ -2314,7 +2355,7 @@ function renderVisbody() {
               <div class="macro-track"><div class="macro-fill" style="width:${Math.min(100, (latest.leftArm / Math.max(latest.leftArm, latest.rightArm)) * 100)}%;background:var(--amber)"></div></div>
             </div>
             <div class="seg-bar-row">
-              <div class="seg-bar-top"><span>Droit (prioritaire)</span><strong>${formatNumberFr(latest.rightArm, 2)} kg</strong></div>
+              <div class="seg-bar-top"><span>Droit · Cible</span><strong>${formatNumberFr(latest.rightArm, 2)} kg</strong></div>
               <div class="macro-track"><div class="macro-fill" style="width:${Math.min(100, (latest.rightArm / Math.max(latest.leftArm, latest.rightArm)) * 100)}%;background:var(--blue)"></div></div>
             </div>
           </div>
@@ -2396,11 +2437,11 @@ function renderVisbody() {
           <div class="section-sub">Stockage IndexedDB + miroir localStorage · export complet sans serveur</div>
         </div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-vis-plates">⚙ Disques & 1RM</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-csv">📊 Export CSV Excel</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">⬇ Export JSON</button>
-        <label class="btn btn-secondary btn-sm" for="import-json-file" style="cursor:pointer;">⬆ Import JSON</label>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-vis-plates">${svgIcon('disc', 14)} Disques &amp; RIR</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-csv">${svgIcon('table', 14)} Export CSV</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-export-json">${svgIcon('download', 14)} Export JSON</button>
+        <label class="btn btn-secondary btn-sm" for="import-json-file" style="cursor:pointer;">${svgIcon('upload', 14)} Import JSON</label>
         <input type="file" id="import-json-file" accept=".json,application/json" hidden>
       </div>
     </div>
@@ -2536,7 +2577,13 @@ function renderAdherenceChart() {
         { label: 'Protéines (% cible)', data: days.map((d) => d.proteinPct), backgroundColor: 'rgba(34,197,94,0.78)', borderRadius: 6 }
       ]
     },
-    options: baseChartOptions('%')
+    options: {
+      ...baseChartOptions('%'),
+      scales: {
+        x: { ticks: { color: '#9BA7BD', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { beginAtZero: true, suggestedMax: 100, ticks: { color: '#9BA7BD', callback: (v) => `${v}%` }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
   });
 }
 
@@ -2713,7 +2760,7 @@ function baseChartOptions(unit = '') {
 }
 
 // ============================================================================
-// MODALES RÉUTILISABLES (Disques & 1RM, Éditeur Variante ✎, Visbody OCR/Manuel)
+// MODALES RÉUTILISABLES (Disques & 1RM, Éditeur Variante edition, Visbody OCR/Manuel)
 // ============================================================================
 function openModal(title, bodyHTML) {
   const root = document.getElementById('modal-root');
@@ -2723,7 +2770,7 @@ function openModal(title, bodyHTML) {
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title">${esc(title)}</h3>
-        <button type="button" class="modal-close" id="btn-close-modal" aria-label="Fermer">✕</button>
+        <button type="button" class="modal-close" id="btn-close-modal" aria-label="Fermer">${svgIcon('x', 16)}</button>
       </div>
       <div class="modal-body">${bodyHTML}</div>
     </div>
@@ -2743,7 +2790,9 @@ function closeModal() {
 
 // 1. Modale Calculateur de Disques par côté + 1RM Epley
 function openPlateCalculatorModal() {
-  openModal('⚙ Disques · 1RM & Calculateur RIR', `
+  let selectedRir = 2;
+
+  openModal('Disques · 1RM & Calculateur RIR', `
     <div class="card-elevated">
       <div style="font-weight:700;font-size:13.5px;margin-bottom:9px;">Disques par côté</div>
       <div class="form-grid-2" style="margin-bottom:9px;">
@@ -2752,11 +2801,11 @@ function openPlateCalculatorModal() {
           <input type="number" id="plate-target-w" value="100" min="0" step="2.5" inputmode="decimal">
         </div>
         <div>
-          <label class="field-label" for="plate-bar-w">Type de barre / machine</label>
+          <label class="field-label" for="plate-bar-w">Type de barre</label>
           <select id="plate-bar-w">
-            <option value="20">Barre Olympique (20 kg)</option>
-            <option value="10">Barre EZ / Smith (10 kg)</option>
-            <option value="0">Machine / Presse (0 kg)</option>
+            <option value="20">Olympique (20 kg)</option>
+            <option value="10">EZ / Smith (10 kg)</option>
+            <option value="0">Machine (0 kg)</option>
           </select>
         </div>
       </div>
@@ -2766,27 +2815,26 @@ function openPlateCalculatorModal() {
     <div class="card-elevated">
       <div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">Estimateur 1RM ajusté RIR (Epley-Zourdos)</div>
       <div style="font-size:11.5px;color:var(--text-secondary);margin-bottom:9px;">
-        Prend en compte vos répétitions en réserve (RIR) pour calibrer vos charges Sem. 1–2 (RIR 2), Sem. 3 (RIR 1→0) et Sem. 4 Décharge (RIR 3–4).
+        Calibre vos charges S1–S2 (RIR 2), S3 (RIR 1→0) et S4 Décharge (RIR 3–4).
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:9px;">
+      <div class="form-grid-2" style="margin-bottom:9px;">
         <div>
-          <label class="field-label" for="rm-w">Charge (kg)</label>
+          <label class="field-label" for="rm-w">Charge soulevée (kg)</label>
           <input type="number" id="rm-w" value="80" min="1" step="2.5" inputmode="decimal">
         </div>
         <div>
-          <label class="field-label" for="rm-r">Reps faites</label>
+          <label class="field-label" for="rm-r">Reps réalisées</label>
           <input type="number" id="rm-r" value="8" min="1" max="20" step="1" inputmode="numeric">
         </div>
-        <div>
-          <label class="field-label" for="rm-rir">RIR ressenti</label>
-          <select id="rm-rir">
-            <option value="0">RIR 0 (Échec)</option>
-            <option value="1">RIR 1 (RPE 9)</option>
-            <option value="2" selected>RIR 2 (RPE 8)</option>
-            <option value="3">RIR 3 (RPE 7)</option>
-            <option value="4">RIR 4 (Déch.)</option>
-          </select>
-        </div>
+      </div>
+
+      <label class="field-label">RIR ressenti (répétitions en réserve)</label>
+      <div class="rir-picker" id="rm-rir-picker">
+        <button type="button" class="rir-pick-btn" data-rir-val="0"><span>RIR 0</span><small>Échec</small></button>
+        <button type="button" class="rir-pick-btn" data-rir-val="1"><span>RIR 1</span><small>RPE 9</small></button>
+        <button type="button" class="rir-pick-btn active" data-rir-val="2"><span>RIR 2</span><small>RPE 8</small></button>
+        <button type="button" class="rir-pick-btn" data-rir-val="3"><span>RIR 3</span><small>RPE 7</small></button>
+        <button type="button" class="rir-pick-btn" data-rir-val="4"><span>RIR 4</span><small>Déch.</small></button>
       </div>
       <div id="rm-out"></div>
     </div>
@@ -2818,12 +2866,11 @@ function openPlateCalculatorModal() {
   const update1RM = () => {
     const w = parseFloat(root.querySelector('#rm-w').value) || 0;
     const r = parseInt(root.querySelector('#rm-r').value, 10) || 1;
-    const rir = parseInt(root.querySelector('#rm-rir').value, 10) || 0;
-    const rm = calcEpley1RM(w, r, rir);
+    const rm = calcEpley1RM(w, r, selectedRir);
     const rirLevels = [
       { rir: 0, tag: 'RIR 0', sub: 'Échec' },
-      { rir: 1, tag: 'RIR 1', sub: 'Sem. 3' },
-      { rir: 2, tag: 'RIR 2', sub: 'Sem. 1-2' },
+      { rir: 1, tag: 'RIR 1', sub: 'S3' },
+      { rir: 2, tag: 'RIR 2', sub: 'S1–S2' },
       { rir: 3, tag: 'RIR 3', sub: 'Léger' },
       { rir: 4, tag: 'RIR 4', sub: 'Déch.' }
     ];
@@ -2831,16 +2878,16 @@ function openPlateCalculatorModal() {
 
     root.querySelector('#rm-out').innerHTML = `
       <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <div style="font-size:20px;font-weight:800;color:var(--amber);">1RM réel estimé : ${formatNumberFr(rm, 1)} kg</div>
-        <span class="badge">RPE ${10 - rir} · ${r + rir} reps max</span>
+        <div style="font-size:19px;font-weight:800;color:var(--amber);">1RM réel : ${formatNumberFr(rm, 1)} kg</div>
+        <span class="badge">RPE ${10 - selectedRir} · ${r + selectedRir} reps max</span>
       </div>
 
-      <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">Charges recommandées pour ${r} reps selon le RIR cible (palier 2,5 kg)</div>
+      <div style="font-size:11.5px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">Charges cibles pour ${r} reps (palier 2,5 kg)</div>
       <div class="rir-grid">
         ${rirLevels.map((lv) => {
           const targetW = calcLoadForRepsAndRIR(rm, r, lv.rir, 2.5);
           return `
-            <div class="rir-cell ${lv.rir === rir ? 'is-active' : ''}">
+            <div class="rir-cell ${lv.rir === selectedRir ? 'is-active' : ''}">
               <div style="color:var(--amber);font-weight:800;">${lv.tag}</div>
               <strong>${formatNumberFr(targetW, 1)}</strong>
               <div style="font-size:9.5px;color:var(--text-muted);">${lv.sub}</div>
@@ -2865,12 +2912,18 @@ function openPlateCalculatorModal() {
   root.querySelector('#plate-bar-w').addEventListener('change', updatePlates);
   root.querySelector('#rm-w').addEventListener('input', update1RM);
   root.querySelector('#rm-r').addEventListener('input', update1RM);
-  root.querySelector('#rm-rir').addEventListener('change', update1RM);
+  root.querySelectorAll('[data-rir-val]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedRir = Number(btn.dataset.rirVal);
+      root.querySelectorAll('[data-rir-val]').forEach((b) => b.classList.toggle('active', b === btn));
+      update1RM();
+    });
+  });
   updatePlates();
   update1RM();
 }
 
-// 2. Modale d'Édition d'une des 3 Variantes A/B/C par groupe musculaire (Bouton ✎)
+// 2. Modale d'Édition d'une des 3 Variantes A/B/C par groupe musculaire (Bouton edition)
 async function openVariantEditorModal(exerciseId, variantKey) {
   const found = getExerciseById(exerciseId);
   if (!found) return;
@@ -2885,7 +2938,7 @@ async function openVariantEditorModal(exerciseId, variantKey) {
     if (v.freeDbId) siblingIds.add(v.freeDbId);
   }
 
-  openModal(`✎ Remplacer Variante ${variantKey} · ${ex.name}`, `
+  openModal(`Remplacer Variante ${variantKey} · ${ex.name}`, `
     <div class="form-grid-2">
       <div>
         <label class="field-label" for="vedit-muscle">Groupe musculaire</label>
@@ -2982,7 +3035,7 @@ function openVisbodyEditModal(prefill = {}, rawOcrText = '') {
   openModal(isOcr ? 'Confirmer le scan Visbody (OCR local)' : '+ Nouveau bilan Visbody 3D', `
     ${isOcr ? `
       <div class="callout callout-green">
-        <span class="callout-icon">✓</span>
+        <span class="callout-icon">${svgIcon('check', 14)}</span>
         <div><strong>${prefill.detectedCount || 0} métrique(s) extraites localement</strong> par Tesseract.js. Vérifiez et corrigez si besoin avant d’enregistrer.</div>
       </div>
     ` : ''}
@@ -3036,7 +3089,7 @@ function openVisbodyEditModal(prefill = {}, rawOcrText = '') {
         </details>
       ` : ''}
 
-      <button type="submit" class="btn btn-primary btn-full">✓ Enregistrer le bilan & recalibrer les macros</button>
+      <button type="submit" class="btn btn-primary btn-full">${svgIcon('check', 15)} Enregistrer le bilan & recalibrer</button>
     </form>
   `);
 
@@ -3095,13 +3148,6 @@ function bootstrap() {
   });
 
   // Top utility bar
-  document.getElementById('btn-media-toggle')?.addEventListener('click', () => {
-    state.prefs.mediaMode = state.prefs.mediaMode === 'compact' ? 'large' : 'compact';
-    persistAndRender(false);
-    showToast(state.prefs.mediaMode === 'compact'
-      ? 'Aperçus exercices : mode Compact (scan rapide)'
-      : 'Aperçus exercices : mode Grand format (cadre complet)');
-  });
 
   document.getElementById('btn-plates-tool')?.addEventListener('click', openPlateCalculatorModal);
   document.getElementById('btn-resume-live')?.addEventListener('click', () => switchTab('seance'));
