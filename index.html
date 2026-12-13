@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#07090D">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kinetiks Pro">
+  <meta name="description" content="Kinetiks Pro — Application PWA 100 % déterministe de suivi musculation biomécanique, fatigue 96h, nutrition CIQUAL/OFF et analyse Visbody 3D.">
+  <title>Kinetiks Pro</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-512.svg">
+  <link rel="stylesheet" href="./css/app.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="desktop-sidebar" aria-label="Navigation principale desktop">
+      <div class="sidebar-brand">
+        <img src="./icons/icon-192.svg" alt="Kinetiks Pro" class="brand-icon" width="34" height="34">
+        <div>
+          <div class="brand-name">Kinetiks <span>Pro</span></div>
+          <div class="brand-sub">Biomécanique · 0 % IA</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-btn active" data-tab="accueil">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6.5h3V21H18a1 1 0 0 0 1-1V9.5"/></svg>
+          <span>Accueil</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="seance">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3.5 9v6"/><path d="M20.5 9v6"/><path d="M6.5 12h11"/></svg>
+          <span>Séance</span>
+          <span class="nav-live-dot" id="sidebar-live-dot" hidden></span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="nutrition">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 4 3 7 7 13 4-6 7-9 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+          <span>Nutrition</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="visbody">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+          <span>Visbody</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-profile-pill">
+          <span class="dot-green"></span>
+          <span>190 cm · 31 ans · BTP</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="app-main-col">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <img src="./icons/icon-192.svg" alt="" class="brand-icon mobile-only" width="28" height="28">
+          <div class="top-bar-title">
+            <span class="brand-name mobile-only">Kinetiks <span>Pro</span></span>
+            <span class="page-heading desktop-only" id="desktop-page-title">Accueil</span>
+          </div>
+        </div>
+        <div class="top-bar-actions">
+          <button type="button" class="util-pill" id="btn-media-toggle" title="Changer le style d'aperçu des exercices">
+            <span id="media-toggle-label">🎬 Boucle OSS</span>
+          </button>
+          <button type="button" class="util-pill" id="btn-plates-tool" title="Calculateur de disques et 1RM Epley">
+            <span>⚙ Disques</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Floating Live Resume Banner -->
+      <div class="live-resume-banner" id="live-resume-banner" hidden>
+        <button type="button" class="live-resume-btn" id="btn-resume-live">
+          <span class="live-pulse"></span>
+          <span class="live-resume-text" id="live-resume-text">Séance en cours · 00:00</span>
+          <span class="live-resume-cta">Reprendre →</span>
+        </button>
+      </div>
+
+      <!-- Tab Content Views -->
+      <main class="main-content" id="main-content">
+        <section id="tab-accueil" class="tab-view active" aria-label="Accueil"></section>
+        <section id="tab-seance" class="tab-view" aria-label="Séance" hidden></section>
+        <section id="tab-nutrition" class="tab-view" aria-label="Nutrition" hidden></section>
+        <section id="tab-visbody" class="tab-view" aria-label="Visbody" hidden></section>
+      </main>
+    </div>
+
+    <!-- Mobile Fixed Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Navigation principale mobile">
+      <button type="button" class="bnav-btn active" data-tab="accueil">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6.5h3V21H18a1 1 0 0 0 1-1V9.5"/></svg>
+        <span>Accueil</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="seance">
+        <span class="bnav-icon-wrap">
+          <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.5v11"/><path d="M3.5 9v6"/><path d="M20.5 9v6"/><path d="M6.5 12h11"/></svg>
+          <span class="nav-live-dot" id="bnav-live-dot" hidden></span>
+        </span>
+        <span>Séance</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="nutrition">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-7 7c0 4 3 7 7 13 4-6 7-9 7-13a7 7 0 0 0-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+        <span>Nutrition</span>
+      </button>
+      <button type="button" class="bnav-btn" data-tab="visbody">
+        <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg>
+        <span>Visbody</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Immersive Rest Timer Overlay -->
+  <div id="rest-overlay" class="rest-overlay" hidden role="dialog" aria-modal="true" aria-label="Chronomètre de repos"></div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-root" hidden role="dialog" aria-modal="true"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
