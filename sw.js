@@ -1,5 +1,5 @@
-const APP_CACHE = 'kinetiks-pro-shell-v1.0.0';
-const MEDIA_CACHE = 'kinetiks-pro-media-v1.0.0';
+const APP_CACHE = 'kinetiks-pro-shell-v1.1.0';
+const MEDIA_CACHE = 'kinetiks-pro-media-v1.1.0';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './icons/icon-512.svg',
   './js/data.js',
   './js/engine.js',
+  './js/anatomy3d.js',
   './js/media.js',
   './js/ocr-visbody.js',
   './js/nutrition-engine.js',
@@ -42,7 +43,6 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // App Shell (same-origin)
   if (url.origin === self.location.origin) {
     if (req.mode === 'navigate') {
       event.respondWith(
@@ -72,10 +72,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Open-source exercise images & catalog (cache-first for offline resilience)
   if (
     url.hostname.includes('cdn.jsdelivr.net') &&
-    (url.pathname.includes('free-exercise-db') || url.pathname.includes('chart.js'))
+    (url.pathname.includes('free-exercise-db') ||
+      url.pathname.includes('chart.js') ||
+      url.pathname.includes('three@'))
   ) {
     event.respondWith(
       caches.match(req).then((cached) => {

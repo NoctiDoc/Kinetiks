@@ -34,6 +34,7 @@ import {
   isTrainingDate,
   computeNutritionTargets,
   computeMuscleFatigue,
+  computeBodyHeatmapMetrics,
   recommendNextSession,
   computeWeeklyStats,
   computeWeeklyVolumeByMuscle,
@@ -69,6 +70,7 @@ import {
 } from './nutrition-engine.js';
 
 import { runVisbodyOcr } from './ocr-visbody.js';
+import { Anatomy3DViewer } from './anatomy3d.js';
 
 // ----------------------------------------------------------------------------
 // État global & Timers (rendu synchrone 0 ms dès le chargement)
@@ -84,6 +86,9 @@ let offLoading = false;
 let offError = '';
 let selected1rmExerciseId = 's1_e1';
 let chartInstances = {};
+let body3dViewer = null;
+let body3dMode = 'recovery'; // 'recovery' | 'volume' | 'strength'
+let body3dSelectedMuscle = null;
 
 // ----------------------------------------------------------------------------
 // Utilitaires UI (échappement XSS, toasts, Web Audio bip, téléchargement)
@@ -233,8 +238,16 @@ function switchTab(tabName) {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+function disposeBody3D() {
+  if (body3dViewer) {
+    body3dViewer.dispose();
+    body3dViewer = null;
+  }
+}
+
 function renderTab(tabName) {
   destroyInactiveCharts(tabName);
+  if (tabName !== 'accueil') disposeBody3D();
   if (tabName === 'accueil') renderAccueil();
   else if (tabName === 'seance') renderSeance();
   else if (tabName === 'nutrition') renderNutrition();
@@ -264,97 +277,122 @@ function renderKpiRingSVG(pct, color) {
   `;
 }
 
-function renderAnatomySVG(fatigueMap) {
-  const f = (k) => fatigueMap[k]?.color || '#253042';
-  const title = (k) => {
-    const m = fatigueMap[k];
-    return m ? `${m.label} : ${m.pct} % (${m.status})` : k;
-  };
-
+function renderMiniScoreGaugeSVG(score, color) {
+  const s = Math.max(0, Math.min(100, Math.round(score)));
+  const r = 16;
+  const c = 2 * Math.PI * r;
+  const offset = c - (s / 100) * c;
   return `
-    <div class="anatomy-svg-wrap">
-      <!-- FACE -->
-      <div class="anatomy-figure">
-        <div class="anatomy-figure-label">Face</div>
-        <svg class="anatomy-svg" viewBox="0 0 180 340" aria-label="Carte musculaire face">
-          <!-- Silhouette neutre tête / cou / mains / pieds -->
-          <ellipse cx="90" cy="24" rx="15" ry="18" fill="#18202D" stroke="#283447" stroke-width="1.2"/>
-          <rect x="82" y="40" width="16" height="12" rx="4" fill="#18202D"/>
-          <!-- Trapèzes (vue face) -->
-          <path class="muscle-shape" data-muscle-click="traps" fill="${f('traps')}" d="M68,54 L82,45 L98,45 L112,54 L106,62 L74,62 Z"><title>${esc(title('traps'))}</title></path>
-          <!-- Épaules (deltoïdes ant/lat) -->
-          <path class="muscle-shape" data-muscle-click="shoulders" fill="${f('shoulders')}" d="M46,64 C46,54 58,52 68,56 L66,78 C56,82 47,76 46,64 Z"><title>${esc(title('shoulders'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="shoulders" fill="${f('shoulders')}" d="M134,64 C134,54 122,52 112,56 L114,78 C124,82 133,76 134,64 Z"><title>${esc(title('shoulders'))}</title></path>
-          <!-- Pectoraux -->
-          <path class="muscle-shape" data-muscle-click="chest" fill="${f('chest')}" d="M67,62 L89,62 L89,95 C79,98 67,92 64,82 Z"><title>${esc(title('chest'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="chest" fill="${f('chest')}" d="M113,62 L91,62 L91,95 C101,98 113,92 116,82 Z"><title>${esc(title('chest'))}</title></path>
-          <!-- Biceps -->
-          <path class="muscle-shape" data-muscle-click="biceps" fill="${f('biceps')}" d="M46,79 C53,77 61,80 62,88 L58,120 C50,121 44,115 44,104 Z"><title>${esc(title('biceps'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="biceps" fill="${f('biceps')}" d="M134,79 C127,77 119,80 118,88 L122,120 C130,121 136,115 136,104 Z"><title>${esc(title('biceps'))}</title></path>
-          <!-- Avant-bras -->
-          <path class="muscle-shape" data-muscle-click="forearms" fill="${f('forearms')}" d="M44,122 L57,122 L53,164 L41,162 Z"><title>${esc(title('forearms'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="forearms" fill="${f('forearms')}" d="M136,122 L123,122 L127,164 L139,162 Z"><title>${esc(title('forearms'))}</title></path>
-          <!-- Abdos / Core -->
-          <path class="muscle-shape" data-muscle-click="abs" fill="${f('abs')}" d="M72,98 L108,98 L105,158 L90,166 L75,158 Z"><title>${esc(title('abs'))}</title></path>
-          <line x1="90" y1="100" x2="90" y2="162" stroke="#0B0F17" stroke-width="1.3"/>
-          <line x1="74" y1="117" x2="106" y2="117" stroke="#0B0F17" stroke-width="1.2"/>
-          <line x1="75" y1="136" x2="105" y2="136" stroke="#0B0F17" stroke-width="1.2"/>
-          <!-- Quadriceps -->
-          <path class="muscle-shape" data-muscle-click="quads" fill="${f('quads')}" d="M62,163 L88,168 L86,238 L66,240 C58,218 57,188 62,163 Z"><title>${esc(title('quads'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="quads" fill="${f('quads')}" d="M118,163 L92,168 L94,238 L114,240 C122,218 123,188 118,163 Z"><title>${esc(title('quads'))}</title></path>
-          <!-- Genoux neutres -->
-          <ellipse cx="76" cy="246" rx="10" ry="7" fill="#18202D"/>
-          <ellipse cx="104" cy="246" rx="10" ry="7" fill="#18202D"/>
-          <!-- Mollets (vue face) -->
-          <path class="muscle-shape" data-muscle-click="calves" fill="${f('calves')}" d="M66,256 L86,256 L83,314 L70,314 C64,296 63,274 66,256 Z"><title>${esc(title('calves'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="calves" fill="${f('calves')}" d="M114,256 L94,256 L97,314 L110,314 C116,296 117,274 114,256 Z"><title>${esc(title('calves'))}</title></path>
-          <!-- Pieds neutres -->
-          <ellipse cx="75" cy="324" rx="11" ry="6" fill="#18202D"/>
-          <ellipse cx="105" cy="324" rx="11" ry="6" fill="#18202D"/>
-        </svg>
-      </div>
-
-      <!-- DOS -->
-      <div class="anatomy-figure">
-        <div class="anatomy-figure-label">Dos</div>
-        <svg class="anatomy-svg" viewBox="0 0 180 340" aria-label="Carte musculaire dos">
-          <ellipse cx="90" cy="24" rx="15" ry="18" fill="#18202D" stroke="#283447" stroke-width="1.2"/>
-          <!-- Trapèzes sup/moyens -->
-          <path class="muscle-shape" data-muscle-click="traps" fill="${f('traps')}" d="M76,43 L104,43 L116,60 L90,94 L64,60 Z"><title>${esc(title('traps'))}</title></path>
-          <!-- Deltoïdes postérieurs -->
-          <path class="muscle-shape" data-muscle-click="shoulders" fill="${f('shoulders')}" d="M46,64 C47,54 58,53 66,59 L64,80 C54,82 46,75 46,64 Z"><title>${esc(title('shoulders'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="shoulders" fill="${f('shoulders')}" d="M134,64 C133,54 122,53 114,59 L116,80 C126,82 134,75 134,64 Z"><title>${esc(title('shoulders'))}</title></path>
-          <!-- Dorsaux / Dos -->
-          <path class="muscle-shape" data-muscle-click="back" fill="${f('back')}" d="M64,65 L89,94 L89,148 L71,146 C64,120 59,92 64,65 Z"><title>${esc(title('back'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="back" fill="${f('back')}" d="M116,65 L91,94 L91,148 L109,146 C116,120 121,92 116,65 Z"><title>${esc(title('back'))}</title></path>
-          <!-- Triceps -->
-          <path class="muscle-shape" data-muscle-click="triceps" fill="${f('triceps')}" d="M45,79 C52,78 60,81 61,89 L57,120 C49,121 43,114 44,102 Z"><title>${esc(title('triceps'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="triceps" fill="${f('triceps')}" d="M135,79 C128,78 120,81 119,89 L123,120 C131,121 137,114 136,102 Z"><title>${esc(title('triceps'))}</title></path>
-          <!-- Avant-bras -->
-          <path class="muscle-shape" data-muscle-click="forearms" fill="${f('forearms')}" d="M44,122 L56,122 L52,164 L41,162 Z"><title>${esc(title('forearms'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="forearms" fill="${f('forearms')}" d="M136,122 L124,122 L128,164 L139,162 Z"><title>${esc(title('forearms'))}</title></path>
-          <!-- Fessiers -->
-          <path class="muscle-shape" data-muscle-click="glutes" fill="${f('glutes')}" d="M65,149 L89,149 L89,190 C76,193 64,185 62,171 Z"><title>${esc(title('glutes'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="glutes" fill="${f('glutes')}" d="M115,149 L91,149 L91,190 C104,193 116,185 118,171 Z"><title>${esc(title('glutes'))}</title></path>
-          <!-- Ischio-jambiers -->
-          <path class="muscle-shape" data-muscle-click="hamstrings" fill="${f('hamstrings')}" d="M63,189 L88,191 L85,244 L66,244 C60,226 60,206 63,189 Z"><title>${esc(title('hamstrings'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="hamstrings" fill="${f('hamstrings')}" d="M117,189 L92,191 L95,244 L114,244 C120,226 120,206 117,189 Z"><title>${esc(title('hamstrings'))}</title></path>
-          <!-- Mollets (gastrocnémiens) -->
-          <path class="muscle-shape" data-muscle-click="calves" fill="${f('calves')}" d="M65,252 L86,252 L82,315 L70,315 C62,295 61,270 65,252 Z"><title>${esc(title('calves'))}</title></path>
-          <path class="muscle-shape" data-muscle-click="calves" fill="${f('calves')}" d="M115,252 L94,252 L98,315 L110,315 C118,295 119,270 115,252 Z"><title>${esc(title('calves'))}</title></path>
-          <ellipse cx="75" cy="324" rx="11" ry="6" fill="#18202D"/>
-          <ellipse cx="105" cy="324" rx="11" ry="6" fill="#18202D"/>
-        </svg>
-      </div>
-    </div>
+    <svg class="body3d-mini-gauge" viewBox="0 0 42 42" aria-hidden="true">
+      <circle cx="21" cy="21" r="${r}" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="4"/>
+      <circle cx="21" cy="21" r="${r}" fill="none" stroke="${color}" stroke-width="4"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        stroke-linecap="round" transform="rotate(-90 21 21)"/>
+      <text x="21" y="24.5" text-anchor="middle" fill="#F3F6FC" font-size="11.5" font-weight="800">${s}</text>
+    </svg>
   `;
+}
+
+function renderMuscleBarsHTML(heatmapData, selectedKey) {
+  return MUSCLE_ORDER.map((k) => {
+    const m = heatmapData.muscles[k];
+    if (!m) return '';
+    return `
+      <div class="muscle-bar-row ${selectedKey === k ? 'is-selected' : ''}" data-muscle-click="${k}">
+        <span class="muscle-bar-name">${esc(m.label)}</span>
+        <div class="muscle-bar-track">
+          <div class="muscle-bar-fill" style="width:${m.barPct}%;background:${m.color}"></div>
+        </div>
+        <span class="muscle-bar-pct" style="color:${m.color}">${esc(m.valueText)}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateBody3DHud(rootEl, heatmapData) {
+  if (!rootEl || !heatmapData) return;
+  const card = rootEl.querySelector('#body3d-card');
+  if (card) card.setAttribute('data-accent', heatmapData.accentKey || 'green');
+
+  const sub = rootEl.querySelector('#body3d-subtitle');
+  if (sub) sub.textContent = heatmapData.subtitle;
+
+  const legBar = rootEl.querySelector('#body3d-legend-bar');
+  if (legBar) legBar.style.background = heatmapData.legendGradient;
+  const legL = rootEl.querySelector('#body3d-legend-left');
+  if (legL) legL.textContent = heatmapData.legendLeft;
+  const legR = rootEl.querySelector('#body3d-legend-right');
+  if (legR) legR.textContent = heatmapData.legendRight;
+
+  const gaugeWrap = rootEl.querySelector('#body3d-mini-gauge-wrap');
+  if (gaugeWrap) gaugeWrap.innerHTML = renderMiniScoreGaugeSVG(heatmapData.globalScore, heatmapData.accentColor);
+
+  const footScore = rootEl.querySelector('#body3d-foot-score');
+  if (footScore) {
+    footScore.textContent = String(heatmapData.globalScore);
+    footScore.style.borderColor = heatmapData.accentColor;
+    footScore.style.boxShadow = `0 0 18px ${heatmapData.accentColor}55`;
+  }
+
+  rootEl.querySelectorAll('[data-body3d-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.body3dMode === heatmapData.mode);
+  });
+
+  // Met à jour la carte flottante si un muscle est sélectionné
+  const insp = rootEl.querySelector('#body3d-inspector');
+  if (insp) {
+    const sel = body3dSelectedMuscle ? heatmapData.muscles[body3dSelectedMuscle] : null;
+    if (!sel) {
+      insp.hidden = true;
+      insp.innerHTML = '';
+    } else {
+      insp.hidden = false;
+      insp.innerHTML = `
+        <div class="body3d-inspector-main">
+          <div class="body3d-inspector-title">
+            <span class="body3d-inspector-dot" style="background:${sel.color}"></span>
+            <span>${esc(sel.label)}</span>
+            <span class="badge" style="color:${sel.color};border-color:${sel.color}55;">${esc(sel.status)} · ${esc(sel.valueText)}</span>
+          </div>
+          <div class="body3d-inspector-detail">${esc(sel.detail)}</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-inspector-session" data-go-session="${esc(sel.targetSessionId)}">
+          ${esc(sel.targetSessionId)} →
+        </button>
+      `;
+      insp.querySelector('#btn-inspector-session')?.addEventListener('click', (e) => {
+        state.prefs.selectedSessionId = e.currentTarget.dataset.goSession;
+        switchTab('seance');
+      });
+    }
+  }
+
+  // Met à jour la liste synchronisée des 12 muscles
+  const barsEl = rootEl.querySelector('#body3d-muscle-bars');
+  if (barsEl) {
+    barsEl.innerHTML = renderMuscleBarsHTML(heatmapData, body3dSelectedMuscle);
+    barsEl.querySelectorAll('[data-muscle-click]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const key = row.dataset.muscleClick;
+        if (body3dViewer) {
+          body3dViewer.selectMuscle(key);
+        } else {
+          body3dSelectedMuscle = body3dSelectedMuscle === key ? null : key;
+          updateBody3DHud(rootEl, heatmapData);
+        }
+      });
+    });
+  }
 }
 
 function renderAccueil() {
   const el = document.getElementById('tab-accueil');
   if (!el) return;
 
+  disposeBody3D();
+
   const fatigueMap = computeMuscleFatigue(state.workouts, state.activeWorkout);
+  const heatmapData = computeBodyHeatmapMetrics(state, body3dMode);
   const weekly = computeWeeklyStats(state.workouts);
   const reco = recommendNextSession(state.workouts, fatigueMap);
   const { latest, prev } = getLatestVisbodyPair(state);
@@ -378,7 +416,7 @@ function renderAccueil() {
           <div>
             <span class="badge badge-green">● Séance Live active</span>
             <h2 class="hero-title">${esc(state.activeWorkout.sessionName)}</h2>
-            <p class="hero-desc">Progression sauvegardée en direct · fatigue musculaire mise à jour à chaque série.</p>
+            <p class="hero-desc">Progression sauvegardée en direct · carte 3D mise à jour à chaque série.</p>
           </div>
         </div>
         <div class="hero-meta">
@@ -468,6 +506,61 @@ function renderAccueil() {
       </div>
     </div>
 
+    <!-- MON CORPS 3D INTERACTIF (WebGL Three.js + Morphing Récupération / Volume / Force) -->
+    <div class="card body3d-card" id="body3d-card" data-accent="${heatmapData.accentKey}">
+      <div class="body3d-header">
+        <div class="body3d-title-wrap">
+          <h3 class="body3d-title">Mon corps</h3>
+          <span class="body3d-subtitle" id="body3d-subtitle">${esc(heatmapData.subtitle)}</span>
+        </div>
+        <div class="body3d-top-right">
+          <div class="body3d-legend-wrap">
+            <div class="body3d-legend-bar" id="body3d-legend-bar" style="background:${heatmapData.legendGradient}"></div>
+            <div class="body3d-legend-labels">
+              <span id="body3d-legend-left">${esc(heatmapData.legendLeft)}</span>
+              <span id="body3d-legend-right">${esc(heatmapData.legendRight)}</span>
+            </div>
+          </div>
+          <div id="body3d-mini-gauge-wrap">
+            ${renderMiniScoreGaugeSVG(heatmapData.globalScore, heatmapData.accentColor)}
+          </div>
+        </div>
+      </div>
+
+      <div class="body3d-layout">
+        <div>
+          <div class="body3d-stage">
+            <div class="body3d-camera-bar">
+              <button type="button" class="cam-pill active" data-cam-preset="front">Face</button>
+              <button type="button" class="cam-pill" data-cam-preset="back">Dos</button>
+              <button type="button" class="cam-pill" data-cam-preset="threeQuarter">3/4</button>
+              <button type="button" class="cam-pill" data-cam-preset="toggleSpin">↻ Auto</button>
+            </div>
+            <div class="body3d-hint">Glisser 360° · Taper un muscle</div>
+
+            <div class="body3d-viewport" id="body3d-viewport"></div>
+
+            <div class="body3d-inspector" id="body3d-inspector" hidden></div>
+
+            <div class="body3d-foot-score" id="body3d-foot-score" style="border-color:${heatmapData.accentColor};box-shadow:0 0 18px ${heatmapData.accentColor}55;">
+              ${heatmapData.globalScore}
+            </div>
+          </div>
+
+          <!-- Switcher 3 modes (transition couleur animée en direct) -->
+          <div class="body3d-modes" role="tablist" aria-label="Mode de visualisation corporelle">
+            <button type="button" class="body3d-mode-btn ${body3dMode === 'recovery' ? 'active' : ''}" data-body3d-mode="recovery">Récupération</button>
+            <button type="button" class="body3d-mode-btn ${body3dMode === 'volume' ? 'active' : ''}" data-body3d-mode="volume">Volume</button>
+            <button type="button" class="body3d-mode-btn ${body3dMode === 'strength' ? 'active' : ''}" data-body3d-mode="strength">Force</button>
+          </div>
+        </div>
+
+        <div class="muscle-bars-grid" id="body3d-muscle-bars" style="margin-top:12px;">
+          ${renderMuscleBarsHTML(heatmapData, body3dSelectedMuscle)}
+        </div>
+      </div>
+    </div>
+
     <!-- Check-in Forme du jour -->
     <div class="card">
       <div class="section-header">
@@ -487,45 +580,12 @@ function renderAccueil() {
       </div>
     </div>
 
-    <!-- Carte de Fatigue Musculaire Anatomique 96h -->
-    <div class="card">
-      <div class="section-header">
-        <div>
-          <h3 class="section-title">Fatigue musculaire (modèle exponentiel 96h)</h3>
-          <div class="section-sub">${state.activeWorkout ? 'Mise à jour en direct avec votre séance Live' : 'Récupération par groupe (36h à 84h) pondérée par RPE'}</div>
-        </div>
-      </div>
-      <div class="fatigue-legend">
-        <span class="legend-item"><span class="legend-swatch" style="background:#253042"></span>Frais (&lt;20 %)</span>
-        <span class="legend-item"><span class="legend-swatch" style="background:#CA8A04"></span>Actif (20–49 %)</span>
-        <span class="legend-item"><span class="legend-swatch" style="background:#F59E0B"></span>En récup. (50–79 %)</span>
-        <span class="legend-item"><span class="legend-swatch" style="background:#EF4444"></span>Épuisé (≥80 %)</span>
-      </div>
-      <div class="anatomy-layout">
-        ${renderAnatomySVG(fatigueMap)}
-        <div class="muscle-bars-grid">
-          ${MUSCLE_ORDER.map((k) => {
-            const m = fatigueMap[k];
-            return `
-              <div class="muscle-bar-row" data-muscle-click="${k}">
-                <span class="muscle-bar-name">${esc(m.label)}</span>
-                <div class="muscle-bar-track">
-                  <div class="muscle-bar-fill" style="width:${m.pct}%;background:${m.color}"></div>
-                </div>
-                <span class="muscle-bar-pct" style="color:${m.pct >= 20 ? m.color : 'var(--text-muted)'}">${m.pct} %</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    </div>
-
     <!-- Historique de la semaine -->
     <div class="card">
       <div class="section-header">
         <div>
           <h3 class="section-title">Historique de la semaine</h3>
-          <div class="section-sub">Supprimer une séance recalcule immédiatement fatigue, tonnage, calendrier et Jour ON/OFF</div>
+          <div class="section-sub">Supprimer une séance recalcule immédiatement la carte 3D, le tonnage, le calendrier et Jour ON/OFF</div>
         </div>
       </div>
       ${weekly.thisWeekWorkouts.length === 0
@@ -547,6 +607,48 @@ function renderAccueil() {
     </div>
   `;
 
+  // Montage du moteur 3D WebGL (ou repli 2.5D sculpté automatique)
+  const viewport = el.querySelector('#body3d-viewport');
+  if (viewport) {
+    body3dViewer = new Anatomy3DViewer(viewport, {
+      onSelectMuscle: (muscleKey) => {
+        body3dSelectedMuscle = muscleKey;
+        const freshData = computeBodyHeatmapMetrics(state, body3dMode);
+        updateBody3DHud(el, freshData);
+      }
+    });
+    body3dViewer.init(heatmapData);
+  }
+
+  // Bindings boutons caméra 3D
+  el.querySelectorAll('[data-cam-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!body3dViewer) return;
+      const preset = btn.dataset.camPreset;
+      const spinning = body3dViewer.setView(preset);
+      el.querySelectorAll('[data-cam-preset]').forEach((b) => {
+        if (b.dataset.camPreset === 'toggleSpin') {
+          b.classList.toggle('active', Boolean(spinning));
+        } else {
+          b.classList.toggle('active', b.dataset.camPreset === preset && !spinning);
+        }
+      });
+    });
+  });
+
+  // Switcher Récupération / Volume / Force EN PLACE (morphing fluide sans recharger la scène 3D !)
+  el.querySelectorAll('[data-body3d-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      body3dMode = btn.dataset.body3dMode;
+      const nextData = computeBodyHeatmapMetrics(state, body3dMode);
+      if (body3dViewer) body3dViewer.updateData(nextData, false);
+      updateBody3DHud(el, nextData);
+    });
+  });
+
+  // Attacher clic sur la liste initiale des 12 muscles
+  updateBody3DHud(el, heatmapData);
+
   // Bindings Accueil
   el.querySelector('#btn-hero-start')?.addEventListener('click', (e) => {
     state.prefs.selectedSessionId = e.currentTarget.dataset.session;
@@ -562,14 +664,6 @@ function renderAccueil() {
       if (state.prefs.readiness === 'tired') {
         showToast('Mode Fatigué activé : −1 série sur les exercices accessoires.');
       }
-    });
-  });
-  el.querySelectorAll('[data-muscle-click]').forEach((node) => {
-    node.addEventListener('click', () => {
-      const m = fatigueMap[node.dataset.muscleClick];
-      if (!m) return;
-      const recTxt = m.hoursToFresh > 0 ? ` · frais dans ~${m.hoursToFresh}h` : ' · prêt à entraîner';
-      showToast(`${m.label} : ${m.pct} % (${m.status}, récup. ${m.recoveryHours}h${recTxt})`);
     });
   });
   el.querySelectorAll('[data-delete-workout]').forEach((btn) => {

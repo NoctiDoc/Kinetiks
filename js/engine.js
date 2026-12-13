@@ -856,3 +856,198 @@ export function buildExportCSV(state) {
 
   return BOM + rows.map((r) => r.map(esc).join(';')).join('\r\n');
 }
+// ----------------------------------------------------------------------------
+// Vue unifiée "Mon corps 3D" — 3 Modes (Récupération / Volume / Force)
+// Palette fluide style studio (émeraude frais -> jaune -> rouge épuisé)
+// ----------------------------------------------------------------------------
+function findSessionForMuscle(muscleKey) {
+  for (const s of WORKOUT_PROGRAM) {
+    if ((s.targetMuscles || []).includes(muscleKey)) return s.id;
+  }
+  return 'S1';
+}
+
+export function computeBodyHeatmapMetrics(state, mode = 'recovery', nowTs = Date.now()) {
+  const fatigueMap = computeMuscleFatigue(state.workouts, state.activeWorkout, nowTs);
+  const volumeList = computeWeeklyVolumeByMuscle(state.workouts, nowTs);
+  const volumeByKey = Object.fromEntries(volumeList.map((v) => [v.key, v]));
+  const prs = computeExercisePRs(state.workouts);
+
+  const strengthByMuscle = {};
+  for (const k of MUSCLE_ORDER) strengthByMuscle[k] = { best1RM: 0, prCount: 0, topEx: '' };
+
+  for (const session of WORKOUT_PROGRAM) {
+    for (const ex of session.exercises) {
+      if (ex.isCardio) continue;
+      const pr = prs[ex.id];
+      if (!pr) continue;
+      for (const mk of ex.primaryMuscles || []) {
+        const entry = strengthByMuscle[mk];
+        if (!entry) continue;
+        entry.prCount += 1;
+        if (pr.best1RM > entry.best1RM) {
+          entry.best1RM = pr.best1RM;
+          entry.topEx = `${ex.name} (${pr.bestWeight}×${pr.bestReps})`;
+        }
+      }
+    }
+  }
+
+  const muscles = {};
+
+  if (mode === 'recovery') {
+    let freshnessSum = 0;
+    for (const k of MUSCLE_ORDER) {
+      const f = fatigueMap[k];
+      const freshness = Math.max(0, Math.min(100, 100 - f.pct));
+      freshnessSum += freshness;
+
+      let color = '#10B981';
+      let status = 'Frais';
+      let glowIntensity = 0.24;
+      if (freshness <= 25) {
+        color = '#EF4444';
+        status = 'Épuisé';
+        glowIntensity = 0.44;
+      } else if (freshness <= 55) {
+        color = '#F59E0B';
+        status = 'En récup.';
+        glowIntensity = 0.34;
+      } else if (freshness <= 80) {
+        color = '#A3E635';
+        status = 'Actif';
+        glowIntensity = 0.28;
+      }
+
+      const detail = f.hoursToFresh > 0
+        ? `Fatigue ${f.pct} % · frais dans ~${f.hoursToFresh}h (récup. ${f.recoveryHours}h)`
+        : `Fatigue ${f.pct} % · prêt pour la charge`;
+
+      muscles[k] = {
+        key: k,
+        label: f.label,
+        color,
+        glowIntensity,
+        valueText: `${freshness} %`,
+        barPct: freshness,
+        status,
+        detail,
+        targetSessionId: findSessionForMuscle(k)
+      };
+    }
+
+    const globalScore = Math.round(freshnessSum / MUSCLE_ORDER.length);
+    const accentColor = globalScore >= 75 ? '#10B981' : globalScore >= 45 ? '#F59E0B' : '#EF4444';
+    const accentKey = globalScore >= 75 ? 'green' : globalScore >= 45 ? 'amber' : 'red';
+    return {
+      mode: 'recovery',
+      title: 'Mon corps',
+      subtitle: state.activeWorkout ? 'en direct · séance Live' : 'à l’instant',
+      globalScore,
+      accentColor,
+      accentKey,
+      legendLeft: 'ÉPUISÉ',
+      legendRight: 'FRAIS',
+      legendGradient: 'linear-gradient(90deg, #EF4444 0%, #F59E0B 40%, #A3E635 72%, #10B981 100%)',
+      muscles
+    };
+  }
+
+  if (mode === 'volume') {
+    let scoreSum = 0;
+    for (const k of MUSCLE_ORDER) {
+      const v = volumeByKey[k];
+      let color = '#CA8A04';
+      let glowIntensity = 0.26;
+      let status = 'Manque (< MEV)';
+      let mScore = 0;
+
+      if (v.sets > v.mrv) {
+        color = '#EF4444';
+        glowIntensity = 0.44;
+        status = 'Trop (> MRV)';
+        mScore = 45;
+      } else if (v.sets >= v.mev) {
+        color = '#22C55E';
+        glowIntensity = 0.30;
+        status = v.sets >= v.mav ? 'Zone MAV–MRV' : 'Zone MEV–MAV';
+        mScore = Math.min(100, Math.round(75 + ((v.sets - v.mev) / Math.max(1, v.mav - v.mev)) * 25));
+      } else if (v.sets > 0) {
+        color = '#A3E635';
+        glowIntensity = 0.26;
+        status = 'En cours';
+        mScore = Math.round((v.sets / Math.max(1, v.mev)) * 70);
+      } else {
+        color = '#858E22';
+        glowIntensity = 0.18;
+        status = 'À stimuler';
+        mScore = 20;
+      }
+      scoreSum += mScore;
+
+      const barPct = Math.min(100, Math.round((v.sets / Math.max(1, v.mrv)) * 100));
+      muscles[k] = {
+        key: k,
+        label: v.label,
+        color,
+        glowIntensity,
+        valueText: `${v.sets} / ${v.mav} s.`,
+        barPct,
+        status,
+        detail: `${v.sets} séries sur 7j · Repères MEV ${v.mev} / MAV ${v.mav} / MRV ${v.mrv}`,
+        targetSessionId: findSessionForMuscle(k)
+      };
+    }
+
+    const globalScore = Math.round(scoreSum / MUSCLE_ORDER.length);
+    const accentColor = globalScore >= 70 ? '#22C55E' : '#EAB308';
+    const accentKey = globalScore >= 70 ? 'green' : 'amber';
+    return {
+      mode: 'volume',
+      title: 'Mon corps',
+      subtitle: 'Cette semaine · MEV/MAV/MRV',
+      globalScore,
+      accentColor,
+      accentKey,
+      legendLeft: 'MANQUE',
+      legendRight: 'TROP',
+      legendGradient: 'linear-gradient(90deg, #EAB308 0%, #22C55E 52%, #EF4444 100%)',
+      muscles
+    };
+  }
+
+  let covered = 0;
+  for (const k of MUSCLE_ORDER) {
+    const st = strengthByMuscle[k];
+    const hasPR = st.best1RM > 0;
+    if (hasPR) covered += 1;
+    const color = !hasPR ? '#2B3A4E' : st.best1RM >= 90 ? '#F59E0B' : '#38BDF8';
+    const glowIntensity = !hasPR ? 0.14 : st.best1RM >= 90 ? 0.36 : 0.30;
+
+    muscles[k] = {
+      key: k,
+      label: MUSCLE_GROUPS[k].label,
+      color,
+      glowIntensity,
+      valueText: hasPR ? `${formatNumberFr(st.best1RM, 0)} kg` : '—',
+      barPct: hasPR ? Math.min(100, Math.round((st.best1RM / 150) * 100)) : 0,
+      status: hasPR ? `${st.prCount} repère(s) 1RM` : 'En attente de séance',
+      detail: hasPR ? `Meilleur 1RM Epley : ${formatNumberFr(st.best1RM, 1)} kg · ${st.topEx}` : 'Archivez une séance pour calibrer votre 1RM Epley.',
+      targetSessionId: findSessionForMuscle(k)
+    };
+  }
+
+  const globalScore = Math.round((covered / MUSCLE_ORDER.length) * 100);
+  return {
+    mode: 'strength',
+    title: 'Mon corps',
+    subtitle: 'Force · Records 1RM Epley',
+    globalScore,
+    accentColor: '#38BDF8',
+    accentKey: 'blue',
+    legendLeft: 'BASE',
+    legendRight: 'PR MAX',
+    legendGradient: 'linear-gradient(90deg, #2B3A4E 0%, #38BDF8 55%, #F59E0B 100%)',
+    muscles
+  };
+}
