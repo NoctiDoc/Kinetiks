@@ -2503,7 +2503,7 @@ html, body {
 
 /* Transition douce entre onglets */
 .tab-view.active {
-  animation: tabEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
 
 @keyframes tabEnter {
@@ -2600,12 +2600,28 @@ html, body {
   }
 }
 
-.rest-overlay:not([hidden]) {
+.rest-overlay.is-entering {
   animation: fadeBackdrop 0.22s ease;
 }
 
-.rest-overlay:not([hidden]) .rest-card {
+.rest-overlay.is-entering .rest-card {
   animation: restScaleIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rest-overlay.is-closing {
+  animation: fadeOutBackdrop 0.18s ease forwards;
+}
+
+.rest-overlay.is-closing .rest-card {
+  animation: restScaleOut 0.18s ease forwards;
+}
+
+.modal-root.is-closing {
+  animation: fadeOutBackdrop 0.18s ease forwards;
+}
+
+.modal-root.is-closing .modal-sheet {
+  animation: sheetDown 0.2s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes restScaleIn {
@@ -3041,5 +3057,372 @@ html, body {
 
 .seg-bar-top strong {
   white-space: nowrap;
+  flex-shrink: 0;
+}
+/* ---------- V6 Native PWA Feel: Anti-Zoom, Directional Transitions, Smooth Rest Ring ---------- */
+
+/* Anti double-tap zoom & anti-sélection accidentelle sur iPhone / Android */
+html, body {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button, a, label, select, summary, .card, .bottom-nav, .top-bar, .set-row, .stepper-box {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input, textarea {
+  touch-action: manipulation;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Transitions directionnelles d'onglets (cohérentes avec l'ordre de la bottom-nav) */
+.tab-slide-from-right {
+  animation: tabFromRight 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-slide-from-left {
+  animation: tabFromLeft 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tabFromRight {
+  from { opacity: 0; transform: translate3d(26px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes tabFromLeft {
+  from { opacity: 0; transform: translate3d(-26px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Transitions View Transition API natives (Safari 18+ / Chrome Android) */
+::view-transition-old(root) {
+  animation: vtFadeOut 0.16s ease-out both;
+}
+
+::view-transition-new(root) {
+  animation: vtFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vtFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes vtFadeIn {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Transition fermeture modale & overlay repos */
+@keyframes fadeOutBackdrop {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+@keyframes sheetDown {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(32px); }
+}
+
+@keyframes restScaleOut {
+  from { opacity: 1; transform: scale(1); }
+  to   { opacity: 0; transform: scale(0.92); }
+}
+
+/* Micro-pulse discret sur un chiffre modifié par +/- sans re-render global */
+.step-input.is-bumped {
+  animation: numBump 0.18s ease-out;
+}
+
+@keyframes numBump {
+  0%   { transform: scale(1); color: var(--amber-bright); }
+  50%  { transform: scale(1.12); color: var(--amber-bright); }
+  100% { transform: scale(1); color: var(--text-primary); }
+}
+
+/* Anneau SVG repos : interpolation fluide 1s au lieu de sauts saccadés */
+.rest-ring-progress {
+  transition: stroke-dashoffset 0.96s linear, stroke 0.3s ease;
+}
+
+.rest-minimize-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* Bannière flottante chrono de repos minimisé */
+.rest-mini-banner {
+  position: sticky;
+  top: calc(var(--top-bar-h) + env(safe-area-inset-top));
+  z-index: 36;
+  padding: 8px 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rest-mini-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.24), rgba(15, 19, 27, 0.96));
+  border: 1px solid var(--amber);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  color: var(--text-primary);
+}
+
+.rest-mini-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+  flex-shrink: 0;
+}
+
+.rest-mini-label {
+  flex: 1;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rest-mini-cta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--amber-bright);
+}
+
+.rest-mini-skip {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Barre de navigation inférieure : pastille active iOS subtile */
+.bnav-btn {
+  position: relative;
+  transition: color 0.18s ease, transform 0.14s ease;
+}
+
+.bnav-btn.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
+}
+
+/* Indicateur discret Wake Lock actif en mode Live */
+.wakelock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--green-soft);
+  border: 1px solid var(--green-border);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+/* ---------- V7 Terrain Upgrades: Machine Notes, Live Warmup Ramp & Comparison ---------- */
+
+.machine-note-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  transition: border-color 0.16s ease;
+}
+
+.machine-note-bar:focus-within {
+  border-color: var(--amber);
+}
+
+.machine-note-ico {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.machine-note-bar:focus-within .machine-note-ico {
+  color: var(--amber);
+}
+
+.machine-note-input {
+  border: none;
+  background: transparent;
+  padding: 3px 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  min-width: 0;
+  flex: 1;
+}
+
+@media (max-width: 959px) {
+  .machine-note-input {
+    font-size: 16px;
+  }
+}
+
+.machine-note-input::placeholder {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Gammes d'échauffement calculées en Préparation & en Live */
+.warmup-target-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.warmup-step .w-load {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-warmup-details {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.live-warmup-details summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.live-warmup-details summary::-webkit-details-marker { display: none; }
+
+.live-warmup-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.warmup-pill-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  transition: all 0.15s ease;
+}
+
+.warmup-pill-btn strong {
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.warmup-pill-btn.done {
+  background: var(--green-soft);
+  border-color: var(--green-border);
+  color: var(--green);
+}
+
+.warmup-pill-btn.done strong {
+  color: var(--green);
+}
+
+/* Bilan comparatif de séance */
+.comp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.comp-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.comp-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.delta-pos { color: var(--green); font-weight: 700; }
+.delta-neg { color: #FCA5A5; font-weight: 700; }
+.delta-flat { color: var(--text-secondary); font-weight: 700; }
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }

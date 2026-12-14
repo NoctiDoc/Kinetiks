@@ -25,6 +25,10 @@ import {
   getLastExercisePerformance,
   getMesocycleDeloadStatus,
   rebuildProgressionFromHistory,
+  getMachineNote,
+  setMachineNote,
+  computeWarmupRamp,
+  computeWorkoutComparison,
   getSessionById,
   getExerciseById,
   getEffectiveVariant,
@@ -98,6 +102,8 @@ let body3dMode = 'recovery'; // 'recovery' | 'volume' | 'strength'
 let body3dSelectedMuscle = null;
 let body3dSelectedRegionLabel = null;
 let liveAnimClass = '';
+let wakeLockSentinel = null;
+const TAB_ORDER = ['accueil', 'seance', 'nutrition', 'visbody'];
 
 // ----------------------------------------------------------------------------
 // Utilitaires UI (échappement XSS, toasts, Web Audio bip, téléchargement)
@@ -178,6 +184,33 @@ const TAB_TITLES = {
   visbody: 'Visbody'
 };
 
+// Exécute une transition visuelle native (View Transitions API si dispo, sinon immédiat)
+function runViewTransition(updateDomFn) {
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced && typeof document.startViewTransition === 'function') {
+    try {
+      document.startViewTransition(() => updateDomFn());
+      return;
+    } catch {}
+  }
+  updateDomFn();
+}
+
+// Screen Wake Lock API : garde l'écran iPhone/Android éveillé pendant la séance Live
+async function syncScreenWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  const shouldKeepAwake = Boolean(state.activeWorkout && !state.activeWorkout.inSummary && !document.hidden);
+  if (shouldKeepAwake && !wakeLockSentinel) {
+    try {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+    } catch {}
+  } else if (!shouldKeepAwake && wakeLockSentinel) {
+    try { await wakeLockSentinel.release(); } catch {}
+    wakeLockSentinel = null;
+  }
+}
+
 function updateShellChrome() {
   const activeTab = state.prefs.activeTab || 'accueil';
   const titleEl = document.getElementById('desktop-page-title');
@@ -210,6 +243,7 @@ function updateShellChrome() {
     banner.hidden = !(hasLive && activeTab !== 'seance');
   }
   updateLiveClocks();
+  syncScreenWakeLock();
 }
 
 function updateLiveClocks() {
@@ -231,17 +265,30 @@ function startLiveTicker() {
 
 function switchTab(tabName) {
   if (!TAB_TITLES[tabName]) return;
-  if (state.prefs.activeTab === tabName) {
+  const prevTab = state.prefs.activeTab || 'accueil';
+  if (prevTab === tabName) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
-  if (state.prefs.activeTab === 'nutrition' && tabName !== 'nutrition') {
+  if (prevTab === 'nutrition' && tabName !== 'nutrition') {
     stopBarcodeScanner();
   }
+
+  const prevIdx = TAB_ORDER.indexOf(prevTab);
+  const nextIdx = TAB_ORDER.indexOf(tabName);
+  const slideCls = nextIdx >= prevIdx ? 'tab-slide-from-right' : 'tab-slide-from-left';
+
   state.prefs.activeTab = tabName;
   StorageEngine.save(state);
   updateShellChrome();
   renderTab(tabName);
+
+  const sec = document.getElementById(`tab-${tabName}`);
+  if (sec) {
+    sec.classList.remove('tab-slide-from-right', 'tab-slide-from-left');
+    void sec.offsetWidth; // Force reflow pour rejouer l'animation proprement
+    sec.classList.add(slideCls);
+  }
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -618,7 +665,10 @@ function renderAccueil() {
                     ${formatDateFr(w.date)} · ${formatDuration(w.durationSec)} · ${w.doneSets || 0} séries · ${(w.tonnageKg || 0).toLocaleString('fr-FR')} kg · RPE ${w.rpe || '—'}
                   </div>
                 </div>
-                <button type="button" class="btn btn-danger btn-sm" data-delete-workout="${esc(w.id)}" title="Supprimer cette séance">Suppr.</button>
+                <div class="history-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" data-view-workout="${esc(w.id)}" title="Voir le bilan détaillé">${svgIcon('eye', 13)} Détail</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-delete-workout="${esc(w.id)}" title="Supprimer cette séance">Suppr.</button>
+                </div>
               </div>
             `).join('')}
           </div>`
@@ -714,6 +764,13 @@ function renderAccueil() {
       }
     });
   });
+  el.querySelectorAll('[data-view-workout]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = state.workouts.find((w) => w.id === btn.dataset.viewWorkout);
+      if (target) openWorkoutDetailModal(target);
+    });
+  });
+
   el.querySelectorAll('[data-delete-workout]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.deleteWorkout;
@@ -840,21 +897,39 @@ function renderSeancePrep(el) {
       </button>
     </div>
 
-    <!-- Échauffement pliable 50% / 75% / 90% -->
-    <details class="warmup-details">
-      <summary>
-        <span>${svgIcon('flame', 15)} Protocole d’échauffement & gammes montantes</span>
-        <span class="badge">50 / 75 / 90 %</span>
-      </summary>
-      <div class="warmup-steps">
-        <div class="warmup-step"><strong>50 %</strong>8 reps · tempo lent</div>
-        <div class="warmup-step"><strong>75 %</strong>4 reps · trajectoire</div>
-        <div class="warmup-step"><strong>90 %</strong>2 reps · activation</div>
-      </div>
-      <p style="margin:9px 0 0;font-size:12px;color:var(--text-secondary);">
-        Mobilité BTP express (3 min) : rotations externes élastique, ouverture thoracique et rétroversion du bassin avant la première série effective.
-      </p>
-    </details>
+    <!-- Échauffement pliable calculé en direct sur le 1er polyarticulaire -->
+    ${(() => {
+      const mainEx = session.exercises.find((e) => e.role === 'compound' && !e.isCardio) || session.exercises[0];
+      const mainKey = getSelectedVariantKey(state, mainEx.id);
+      const mainVar = getEffectiveVariant(state, mainEx, mainKey);
+      const mainRefW = getReferenceWeight(state, mainEx, mainKey);
+      const mainPeak = getPeakWorkingWeightFromHistory(state.workouts, mainEx.id, mainKey);
+      const mainEffW = getEffectiveWeight(mainRefW, mainVar.step, cycleKey, mainEx.repMin, mainPeak);
+      const ramp = computeWarmupRamp(mainEffW, mainVar.step);
+      return `
+        <details class="warmup-details">
+          <summary>
+            <span>${svgIcon('flame', 15)} Gammes montantes · ${esc(mainVar.name)}</span>
+            <span class="badge badge-amber">${mainEffW > 0 ? `Cible ${formatNumberFr(mainEffW, mainEffW % 1 ? 1 : 0)} kg` : '50 / 75 / 90 %'}</span>
+          </summary>
+          <div class="warmup-target-sub">
+            Calculé automatiquement pour <strong>${esc(mainEx.name)}</strong> (${esc(mainVar.equipment)}, palier ${mainVar.step} kg) :
+          </div>
+          <div class="warmup-steps">
+            ${ramp.map((st) => `
+              <div class="warmup-step">
+                <strong>${st.pct} %</strong>
+                <span class="w-load">${esc(st.label)}</span>
+                <span>${st.reps} reps · ${esc(st.cue)}</span>
+              </div>
+            `).join('')}
+          </div>
+          <p style="margin:9px 0 0;font-size:12px;color:var(--text-secondary);">
+            Mobilité BTP express (3 min) : rotations externes élastique, ouverture thoracique et rétroversion du bassin avant la première série effective.
+          </p>
+        </details>
+      `;
+    })()}
 
     <!-- Barre d'affichage réelle : Photos ou Liste rapide sans images -->
     <div class="prep-toolbar">
@@ -942,6 +1017,14 @@ function renderSeancePrep(el) {
           `}
 
           ${corrMsg ? `<div class="corr-banner">${esc(corrMsg)}</div>` : ''}
+
+          <div class="machine-note-bar">
+            <span class="machine-note-ico" title="Réglage machine mémorisé pour la variante ${selKey}">${svgIcon('wrench', 14)}</span>
+            <input type="text" class="machine-note-input" maxlength="140"
+              value="${esc(getMachineNote(state, ex.id, selKey))}"
+              data-machine-note="${ex.id}:${selKey}"
+              placeholder="Réglage var. ${selKey} (ex. siège cran 4, dossier 2, poignée neutre)…">
+          </div>
         </article>
       `;
     }).join('')}
@@ -998,6 +1081,15 @@ function renderSeancePrep(el) {
     });
   });
 
+  el.querySelectorAll('[data-machine-note]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const [exId, vKey] = inp.dataset.machineNote.split(':');
+      setMachineNote(state, exId, vKey, inp.value);
+      StorageEngine.save(state);
+      showToast(`Réglage mémorisé (${vKey}).`);
+    });
+  });
+
   el.querySelectorAll('[data-edit-variant]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1042,8 +1134,10 @@ function launchLiveSession(session) {
       repMin: ex.repMin,
       repMax: ex.repMax,
       restSec: ex.restSec,
+      role: ex.role || 'accessory',
       isCardio: Boolean(ex.isCardio),
       unilateralArm: Boolean(ex.unilateralArm),
+      warmupDone: [false, false, false],
       biomechNote: ex.biomechNote,
       primaryMuscles: ex.primaryMuscles,
       sets
@@ -1065,7 +1159,8 @@ function launchLiveSession(session) {
     exercises
   };
 
-  persistAndRender(true);
+  runViewTransition(() => persistAndRender(true));
+  window.scrollTo({ top: 0, behavior: 'instant' });
   showToast(`Séance ${session.id} lancée — bon entraînement !`);
 }
 
@@ -1143,6 +1238,40 @@ function renderSeanceLive(el) {
 
         ${exLog.unilateralArm ? `<div style="margin-bottom:9px;">${renderAsymmetryBannerHTML()}</div>` : ''}
 
+        <!-- Réglage machine persistant pour la variante active -->
+        <div class="machine-note-bar" style="margin-bottom:9px;">
+          <span class="machine-note-ico" title="Réglage machine variante ${exLog.variantKey}">${svgIcon('wrench', 14)}</span>
+          <input type="text" class="machine-note-input" maxlength="140"
+            value="${esc(getMachineNote(state, exLog.exerciseId, exLog.variantKey))}"
+            data-live-machine-note="${exLog.exerciseId}:${exLog.variantKey}"
+            placeholder="Réglage machine var. ${exLog.variantKey} (siège, cran, poignée)…">
+        </div>
+
+        <!-- Gammes montantes calculées en direct sur les polyarticulaires (liées à S1) -->
+        ${(!exLog.isCardio && (exLog.role === 'compound' || baseEx?.role === 'compound')) ? (() => {
+          const s1W = Number(exLog.sets[0]?.weight) || 0;
+          const ramp = computeWarmupRamp(s1W, exLog.step);
+          const wDone = Array.isArray(exLog.warmupDone) ? exLog.warmupDone : [false, false, false];
+          const doneCount = wDone.filter(Boolean).length;
+          return `
+            <details class="live-warmup-details" ${doneCount > 0 && doneCount < 3 ? 'open' : ''}>
+              <summary>
+                <span>${svgIcon('flame', 13)} Échauffement calculé (S1 : ${formatNumberFr(s1W, s1W % 1 ? 1 : 0)} kg)</span>
+                <span class="badge ${doneCount === 3 ? 'badge-green' : ''}" id="live-wu-badge-${idx}">${doneCount}/3</span>
+              </summary>
+              <div class="live-warmup-pills" id="live-wu-pills-${idx}">
+                ${ramp.map((st, wIdx) => `
+                  <button type="button" class="warmup-pill-btn ${wDone[wIdx] ? 'done' : ''}" data-toggle-warmup="${idx}:${wIdx}">
+                    <span>${st.pct} %</span>
+                    <strong data-wu-load="${idx}:${wIdx}">${esc(st.label)}</strong>
+                    <span>× ${st.reps}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </details>
+          `;
+        })() : ''}
+
         <!-- Actions rapides : Copier S1, Modifier variante, + Série -->
         <div class="live-ex-actions" style="margin-bottom:9px;">
           ${exLog.sets.length > 1 ? `
@@ -1151,6 +1280,11 @@ function renderSeanceLive(el) {
             </button>
           ` : '<span></span>'}
           <div style="display:flex;gap:6px;align-items:center;">
+            ${!exLog.isCardio ? `
+              <button type="button" class="btn btn-ghost btn-sm" data-live-plates="${idx}" title="Calculer les disques et RIR pour cette charge">
+                ${svgIcon('disc', 13)} Disques
+              </button>
+            ` : ''}
             ${baseEx ? `
               <button type="button" class="btn btn-ghost btn-sm" data-edit-variant="${exLog.exerciseId}:${exLog.variantKey}" title="Remplacer la variante ${exLog.variantKey}">
                 ${svgIcon('edit', 13)} Variantes
@@ -1205,8 +1339,9 @@ function renderSeanceLive(el) {
             <span class="live-pulse"></span>
             <strong style="font-size:15px;">${esc(wk.sessionName)}</strong>
           </div>
-          <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
-            ${doneSets} / ${totalSets} séries · ${computeWorkoutTonnage(wk).toLocaleString('fr-FR')} kg
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary);margin-top:2px;">
+            <span id="live-header-stats">${doneSets} / ${totalSets} séries · ${computeWorkoutTonnage(wk).toLocaleString('fr-FR')} kg</span>
+            ${'wakeLock' in navigator ? `<span class="wakelock-pill">${svgIcon('sun', 11)} Écran actif</span>` : ''}
           </div>
         </div>
         <div class="live-clock" id="live-session-clock">${formatDuration(elapsedSec)}</div>
@@ -1322,7 +1457,8 @@ function renderSeanceLive(el) {
   const openSummary = () => {
     stopRestTimer();
     wk.inSummary = true;
-    persistAndRender(true);
+    runViewTransition(() => persistAndRender(true));
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
   el.querySelector('#btn-finish-live')?.addEventListener('click', openSummary);
   el.querySelector('#btn-go-summary')?.addEventListener('click', openSummary);
@@ -1354,6 +1490,15 @@ function renderSeanceLive(el) {
         lastCorrNotice[exLog.exerciseId] = `⇄ Poids corrélé auto (${fromKey} → ${toKey}) : ${refCurWeight} kg → ${corr.weight} kg · Ratio ×${corr.ratio} (${corr.source})`;
       }
       persistAndRender(true);
+    });
+  });
+
+  el.querySelectorAll('[data-machine-note]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const [exId, vKey] = inp.dataset.machineNote.split(':');
+      setMachineNote(state, exId, vKey, inp.value);
+      StorageEngine.save(state);
+      showToast(`Réglage mémorisé (${vKey}).`);
     });
   });
 
@@ -1390,25 +1535,116 @@ function renderSeanceLive(el) {
     });
   });
 
-  // Steppers & Inputs poids / reps
-  el.querySelectorAll('[data-step-weight]').forEach((btn) => {
+  // Mise à jour chirurgicale en place (0 flash, 0 saut de scroll) + appui maintenu
+  const updateLiveHeaderStats = () => {
+    const statEl = el.querySelector('#live-header-stats');
+    if (statEl) {
+      statEl.textContent = `${countDoneSets(wk)} / ${countTotalSets(wk)} séries · ${computeWorkoutTonnage(wk).toLocaleString('fr-FR')} kg`;
+    }
+  };
+
+  const syncLiveWarmupForEx = (eIdx) => {
+    const exLog = wk.exercises[eIdx];
+    if (!exLog) return;
+    const ramp = computeWarmupRamp(Number(exLog.sets[0]?.weight) || 0, exLog.step);
+    ramp.forEach((st, wIdx) => {
+      const node = el.querySelector(`[data-wu-load="${eIdx}:${wIdx}"]`);
+      if (node) node.textContent = st.label;
+    });
+  };
+
+  // Réglage machine persistant éditable en Live (0 flash)
+  el.querySelectorAll('[data-live-machine-note]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const [exId, vKey] = inp.dataset.liveMachineNote.split(':');
+      setMachineNote(state, exId, vKey, inp.value);
+      StorageEngine.save(state);
+      showToast(`Réglage mémorisé (${vKey}).`);
+    });
+  });
+
+  // Cases à cocher d'échauffement en Live (0 flash, hors tonnage)
+  el.querySelectorAll('[data-toggle-warmup]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const [eIdx, sIdx, dir] = btn.dataset.stepWeight.split(':').map(Number);
+      const [eIdx, wIdx] = btn.dataset.toggleWarmup.split(':').map(Number);
+      const exLog = wk.exercises[eIdx];
+      if (!exLog) return;
+      if (!Array.isArray(exLog.warmupDone)) exLog.warmupDone = [false, false, false];
+      exLog.warmupDone[wIdx] = !exLog.warmupDone[wIdx];
+      btn.classList.toggle('done', exLog.warmupDone[wIdx]);
+      const badge = el.querySelector(`#live-wu-badge-${eIdx}`);
+      const cnt = exLog.warmupDone.filter(Boolean).length;
+      if (badge) {
+        badge.textContent = `${cnt}/3`;
+        badge.classList.toggle('badge-green', cnt === 3);
+      }
+      StorageEngine.save(state);
+    });
+  });
+
+  const bumpInputVisual = (inp) => {
+    if (!inp) return;
+    inp.classList.remove('is-bumped');
+    void inp.offsetWidth;
+    inp.classList.add('is-bumped');
+  };
+
+  const bindPressHold = (btn, actionFn) => {
+    let holdTimeout = null;
+    let holdInterval = null;
+    let held = false;
+
+    const stopHold = () => {
+      if (holdTimeout) { clearTimeout(holdTimeout); holdTimeout = null; }
+      if (holdInterval) { clearInterval(holdInterval); holdInterval = null; }
+    };
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      held = false;
+      stopHold();
+      holdTimeout = setTimeout(() => {
+        held = true;
+        holdInterval = setInterval(actionFn, 110);
+      }, 380);
+    });
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointerleave', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!held) actionFn();
+      held = false;
+    });
+  };
+
+  el.querySelectorAll('[data-step-weight]').forEach((btn) => {
+    const [eIdx, sIdx, dir] = btn.dataset.stepWeight.split(':').map(Number);
+    bindPressHold(btn, () => {
       const exLog = wk.exercises[eIdx];
       const step = exLog.step || 2.5;
       const cur = Number(exLog.sets[sIdx].weight) || 0;
-      exLog.sets[sIdx].weight = Math.max(0, Math.round((cur + dir * step) * 100) / 100);
-      persistAndRender(true);
+      const next = Math.max(0, Math.round((cur + dir * step) * 100) / 100);
+      exLog.sets[sIdx].weight = next;
+      const inp = el.querySelector(`[data-input-weight="${eIdx}:${sIdx}"]`);
+      if (inp) { inp.value = next; bumpInputVisual(inp); }
+      StorageEngine.save(state);
+      updateLiveHeaderStats();
+      if (sIdx === 0) syncLiveWarmupForEx(eIdx);
     });
   });
 
   el.querySelectorAll('[data-step-reps]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const [eIdx, sIdx, dir] = btn.dataset.stepReps.split(':').map(Number);
+    const [eIdx, sIdx, dir] = btn.dataset.stepReps.split(':').map(Number);
+    bindPressHold(btn, () => {
       const exLog = wk.exercises[eIdx];
       const cur = Number(exLog.sets[sIdx].reps) || 0;
-      exLog.sets[sIdx].reps = Math.max(0, cur + dir);
-      persistAndRender(true);
+      const next = Math.max(0, cur + dir);
+      exLog.sets[sIdx].reps = next;
+      const inp = el.querySelector(`[data-input-reps="${eIdx}:${sIdx}"]`);
+      if (inp) { inp.value = next; bumpInputVisual(inp); }
+      StorageEngine.save(state);
+      updateLiveHeaderStats();
     });
   });
 
@@ -1416,7 +1652,9 @@ function renderSeanceLive(el) {
     inp.addEventListener('change', () => {
       const [eIdx, sIdx] = inp.dataset.inputWeight.split(':').map(Number);
       wk.exercises[eIdx].sets[sIdx].weight = Math.max(0, parseFloat(inp.value) || 0);
-      persistAndRender(true);
+      StorageEngine.save(state);
+      updateLiveHeaderStats();
+      if (sIdx === 0) syncLiveWarmupForEx(eIdx);
     });
   });
 
@@ -1424,7 +1662,21 @@ function renderSeanceLive(el) {
     inp.addEventListener('change', () => {
       const [eIdx, sIdx] = inp.dataset.inputReps.split(':').map(Number);
       wk.exercises[eIdx].sets[sIdx].reps = Math.max(0, parseInt(inp.value, 10) || 0);
-      persistAndRender(true);
+      StorageEngine.save(state);
+      updateLiveHeaderStats();
+    });
+  });
+
+  // Raccourci Disques & RIR pré-rempli avec la charge active de l'exercice
+  el.querySelectorAll('[data-live-plates]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const exLog = wk.exercises[Number(btn.dataset.livePlates)];
+      const curSet = exLog?.sets.find((s) => !s.done) || exLog?.sets[0];
+      openPlateCalculatorModal({
+        weight: curSet?.weight || 80,
+        reps: curSet?.reps || exLog?.repMin || 8,
+        rir: getSetTargetRir(wk.cycle, 0)
+      });
     });
   });
 
@@ -1478,14 +1730,17 @@ function renderSeanceLive(el) {
 // Chronomètre de repos immersif (anneau SVG + Web Audio + vibration + auto-next)
 // ----------------------------------------------------------------------------
 function startRestTimer(seconds, nextLabel, onDone) {
-  stopRestTimer();
+  stopRestTimer(true);
   restState = {
     total: Math.max(10, Number(seconds) || 90),
     remaining: Math.max(10, Number(seconds) || 90),
     nextLabel: nextLabel || 'Série suivante',
+    minimized: false,
     onDone: onDone || null
   };
-  renderRestOverlay();
+  mountRestOverlay();
+  updateRestVisuals();
+
   restInterval = setInterval(() => {
     if (!restState) return;
     restState.remaining -= 1;
@@ -1498,42 +1753,90 @@ function startRestTimer(seconds, nextLabel, onDone) {
       if (cb) cb();
       return;
     }
-    renderRestOverlay();
+    updateRestVisuals();
   }, 1000);
 }
 
-function stopRestTimer() {
+function stopRestTimer(immediate = false) {
   if (restInterval) {
     clearInterval(restInterval);
     restInterval = null;
   }
   restState = null;
+  const mini = document.getElementById('rest-mini-banner');
+  if (mini) mini.hidden = true;
+
   const ov = document.getElementById('rest-overlay');
-  if (ov) {
+  if (!ov || ov.hidden) return;
+  if (immediate) {
+    ov.classList.remove('is-entering', 'is-closing');
     ov.hidden = true;
     ov.innerHTML = '';
+    return;
   }
+  ov.classList.remove('is-entering');
+  ov.classList.add('is-closing');
+  setTimeout(() => {
+    if (!restState) {
+      ov.classList.remove('is-closing');
+      ov.hidden = true;
+      ov.innerHTML = '';
+    }
+  }, 185);
 }
 
-function renderRestOverlay() {
+function setRestMinimized(minimized) {
+  if (!restState) return;
+  restState.minimized = minimized;
+  const ov = document.getElementById('rest-overlay');
+  const mini = document.getElementById('rest-mini-banner');
+  if (minimized) {
+    if (ov) {
+      ov.classList.remove('is-entering');
+      ov.classList.add('is-closing');
+      setTimeout(() => {
+        if (restState?.minimized) {
+          ov.hidden = true;
+          ov.classList.remove('is-closing');
+        }
+      }, 180);
+    }
+    if (mini) mini.hidden = false;
+  } else {
+    if (mini) mini.hidden = true;
+    if (ov) {
+      ov.hidden = false;
+      ov.classList.remove('is-closing');
+      ov.classList.add('is-entering');
+    }
+  }
+  updateRestVisuals();
+}
+
+function mountRestOverlay() {
   const ov = document.getElementById('rest-overlay');
   if (!ov || !restState) return;
-  ov.hidden = false;
   const r = 82;
   const c = 2 * Math.PI * r;
-  const ratio = Math.max(0, Math.min(1, restState.remaining / restState.total));
-  const offset = c * (1 - ratio);
+  ov.hidden = false;
+  ov.classList.remove('is-closing');
+  ov.classList.add('is-entering');
 
   ov.innerHTML = `
     <div class="rest-card">
-      <span class="badge badge-amber">Récupération inter-séries</span>
+      <div class="rest-minimize-row">
+        <span class="badge badge-amber">Récupération inter-séries</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-rest-minimize" title="Réduire le chrono">
+          ${svgIcon('minimize', 14)} Réduire
+        </button>
+      </div>
       <div class="rest-ring-wrap">
         <svg class="rest-ring-svg" viewBox="0 0 190 190">
           <circle cx="95" cy="95" r="${r}" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10"/>
-          <circle cx="95" cy="95" r="${r}" fill="none" stroke="#F59E0B" stroke-width="10"
-            stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round"/>
+          <circle id="rest-ring-progress" class="rest-ring-progress" cx="95" cy="95" r="${r}" fill="none" stroke="#F59E0B" stroke-width="10"
+            stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="0" stroke-linecap="round"/>
         </svg>
-        <div class="rest-time-big">${formatDuration(restState.remaining)}</div>
+        <div class="rest-time-big" id="rest-time-big">${formatDuration(restState.remaining)}</div>
       </div>
       <div class="rest-next-box">
         <div class="rest-next-label">À suivre</div>
@@ -1547,16 +1850,17 @@ function renderRestOverlay() {
     </div>
   `;
 
+  ov.querySelector('#btn-rest-minimize')?.addEventListener('click', () => setRestMinimized(true));
   ov.querySelector('#btn-rest-minus')?.addEventListener('click', () => {
     if (!restState) return;
     restState.remaining = Math.max(1, restState.remaining - 15);
-    renderRestOverlay();
+    updateRestVisuals();
   });
   ov.querySelector('#btn-rest-plus')?.addEventListener('click', () => {
     if (!restState) return;
     restState.remaining += 30;
     restState.total = Math.max(restState.total, restState.remaining);
-    renderRestOverlay();
+    updateRestVisuals();
   });
   ov.querySelector('#btn-rest-skip')?.addEventListener('click', () => {
     const cb = restState?.onDone;
@@ -1565,15 +1869,125 @@ function renderRestOverlay() {
   });
 }
 
+function updateRestVisuals() {
+  if (!restState) return;
+  const r = 82;
+  const c = 2 * Math.PI * r;
+  const ratio = Math.max(0, Math.min(1, restState.remaining / restState.total));
+  const offset = c * (1 - ratio);
+
+  const ring = document.getElementById('rest-ring-progress');
+  if (ring) {
+    ring.setAttribute('stroke-dashoffset', offset.toFixed(1));
+    ring.setAttribute('stroke', restState.remaining <= 10 ? '#22C55E' : '#F59E0B');
+  }
+  const timeEl = document.getElementById('rest-time-big');
+  if (timeEl) timeEl.textContent = formatDuration(restState.remaining);
+
+  const miniTxt = document.getElementById('rest-mini-text');
+  if (miniTxt) miniTxt.textContent = `Repos · ${formatDuration(restState.remaining)}`;
+}
+
 // ----------------------------------------------------------------------------
 // Bilan de fin de séance (Durée, Tonnage, PR PR, RPE, Note -> Archivage + Jour ON)
 // ----------------------------------------------------------------------------
+function formatSignedDelta(val, unit = '', dec = 0) {
+  if (val === null || val === undefined) return '';
+  const sign = val > 0 ? '+' : '';
+  const cls = val > 0 ? 'delta-pos' : val < 0 ? 'delta-neg' : 'delta-flat';
+  const numStr = dec > 0 ? formatNumberFr(val, dec) : Math.round(val).toLocaleString('fr-FR');
+  return `<span class="${cls}">${sign}${numStr}${unit}</span>`;
+}
+
+function renderComparisonCardHTML(comp, sessionId) {
+  const title = comp.hasPrev
+    ? `Comparatif vs ${esc(sessionId)} du ${formatDateFr(comp.prevDate)}`
+    : 'Bilan exercice par exercice';
+  const sub = comp.hasPrev
+    ? `Tonnage : ${formatSignedDelta(comp.tonnageDeltaKg, ' kg')} (${comp.tonnageDeltaPct > 0 ? '+' : ''}${formatNumberFr(comp.tonnageDeltaPct || 0, 1)} %) · Séries : ${formatSignedDelta(comp.setsDelta)}`
+    : 'Première occurrence enregistrée — servira de référence comparative la prochaine fois.';
+
+  return `
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <h3 class="section-title">${svgIcon('trendingUp', 15)} ${title}</h3>
+          <div class="section-sub">${sub}</div>
+        </div>
+      </div>
+      <div class="history-list">
+        ${comp.exercises.map((item) => {
+          const bestTxt = item.curStats.bestSet
+            ? (item.isCardio
+                ? `${item.curStats.bestSet.reps} min · Pente ${item.curStats.bestSet.weight}`
+                : `${item.curStats.bestSet.weight} kg × ${item.curStats.bestSet.reps} (e1RM ${formatNumberFr(item.curStats.best1RM, 1)} kg)`)
+            : 'Aucune série cochée';
+          const deltaParts = [];
+          if (item.tonDelta !== null) deltaParts.push(`Vol. ${formatSignedDelta(item.tonDelta, ' kg')}`);
+          if (item.rmDelta !== null && item.rmDelta !== 0) deltaParts.push(`1RM ${formatSignedDelta(item.rmDelta, ' kg', 1)}`);
+
+          return `
+            <div class="comp-row">
+              <div class="comp-main">
+                <div class="comp-title">${esc(item.name)} <span style="color:var(--text-muted);font-weight:500;">· ${esc(item.variantKey)}</span></div>
+                <div class="comp-meta">
+                  ${bestTxt}${deltaParts.length ? ` · ${deltaParts.join(' · ')}` : ''}
+                </div>
+              </div>
+              <span class="${item.badgeClass}">${esc(item.statusLabel)}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function openWorkoutDetailModal(workout) {
+  const prior = state.workouts.filter((w) => (w.completedAt || 0) < (workout.completedAt || 0));
+  const comp = computeWorkoutComparison(prior, workout);
+
+  openModal(`${workout.sessionName || workout.sessionId} · ${formatDateFr(workout.date)}`, `
+    <div class="visbody-stats-grid">
+      <div class="stat-tile">
+        <div class="stat-tile-label">Durée</div>
+        <div class="stat-tile-val">${formatDuration(workout.durationSec)}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="stat-tile-label">Séries</div>
+        <div class="stat-tile-val">${comp.curDoneSets}</div>
+        ${comp.setsDelta !== null ? `<div class="stat-tile-delta">${formatSignedDelta(comp.setsDelta)} vs préc.</div>` : ''}
+      </div>
+      <div class="stat-tile">
+        <div class="stat-tile-label">Tonnage</div>
+        <div class="stat-tile-val">${comp.curTonnage.toLocaleString('fr-FR')} kg</div>
+        ${comp.tonnageDeltaKg !== null ? `<div class="stat-tile-delta">${formatSignedDelta(comp.tonnageDeltaKg, ' kg')}</div>` : ''}
+      </div>
+      <div class="stat-tile">
+        <div class="stat-tile-label">RPE · Cycle</div>
+        <div class="stat-tile-val">RPE ${workout.rpe || '—'}</div>
+        <div class="stat-tile-delta">${esc(CYCLES[workout.cycle]?.shortLabel || '')}</div>
+      </div>
+    </div>
+
+    ${renderComparisonCardHTML(comp, workout.sessionId)}
+
+    ${workout.notes ? `
+      <div class="callout">
+        <span class="callout-icon">${svgIcon('text', 14)}</span>
+        <div><strong>Note :</strong> ${esc(workout.notes)}</div>
+      </div>
+    ` : ''}
+  `);
+}
+
 function renderSeanceSummary(el) {
   const wk = state.activeWorkout;
   const durationSec = Math.max(60, Math.floor((Date.now() - wk.startedAt) / 1000));
   const doneSets = countDoneSets(wk);
   const tonnageKg = computeWorkoutTonnage(wk);
   const newPRs = detectNewPRs(state.workouts, wk);
+  const comp = computeWorkoutComparison(state.workouts, wk);
 
   el.innerHTML = `
     <div class="card hero-card">
@@ -1585,21 +1999,27 @@ function renderSeanceSummary(el) {
         <div class="stat-tile">
           <div class="stat-tile-label">Durée</div>
           <div class="stat-tile-val">${formatDuration(durationSec)}</div>
+          <div class="stat-tile-delta">${esc(CYCLES[wk.cycle]?.shortLabel || '')}</div>
         </div>
         <div class="stat-tile">
           <div class="stat-tile-label">Séries validées</div>
           <div class="stat-tile-val">${doneSets}</div>
+          <div class="stat-tile-delta">${comp.setsDelta !== null ? `${formatSignedDelta(comp.setsDelta)} vs ${formatDateFr(comp.prevDate).slice(0, 5)}` : 'Première séance'}</div>
         </div>
         <div class="stat-tile">
           <div class="stat-tile-label">Tonnage total</div>
           <div class="stat-tile-val">${tonnageKg.toLocaleString('fr-FR')} kg</div>
+          <div class="stat-tile-delta">${comp.tonnageDeltaKg !== null ? `${formatSignedDelta(comp.tonnageDeltaKg, ' kg')} (${comp.tonnageDeltaPct > 0 ? '+' : ''}${formatNumberFr(comp.tonnageDeltaPct || 0, 1)} %)` : 'Base initiale'}</div>
         </div>
         <div class="stat-tile">
           <div class="stat-tile-label">Nouveaux PR</div>
           <div class="stat-tile-val" style="color:var(--amber);">${newPRs.length}</div>
+          <div class="stat-tile-delta">Formule Epley</div>
         </div>
       </div>
     </div>
+
+    ${renderComparisonCardHTML(comp, wk.sessionId)}
 
     ${newPRs.length > 0 ? `
       <div class="card">
@@ -1649,7 +2069,7 @@ function renderSeanceSummary(el) {
   });
   el.querySelector('#btn-back-live')?.addEventListener('click', () => {
     wk.inSummary = false;
-    persistAndRender(true);
+    runViewTransition(() => persistAndRender(true));
   });
   el.querySelector('#btn-archive-workout')?.addEventListener('click', () => {
     const completed = {
@@ -1664,10 +2084,8 @@ function renderSeanceSummary(el) {
     delete completed.activeIndex;
 
     state.workouts.push(completed);
-    // Apprentissage auto des ratios & mise à jour des charges de référence (sauf décharge !)
     learnRatiosFromWorkout(state, completed);
 
-    // Bascule automatique Nutrition en Jour ON via détection auto (réversible si la séance est supprimée)
     if (!state.nutritionDays[completed.date]) {
       state.nutritionDays[completed.date] = { items: [], waterMl: 0, modeOverride: null };
     }
@@ -2783,14 +3201,21 @@ function openModal(title, bodyHTML) {
 
 function closeModal() {
   const root = document.getElementById('modal-root');
-  if (!root) return;
-  root.hidden = true;
-  root.innerHTML = '';
+  if (!root || root.hidden) return;
+  root.classList.add('is-closing');
+  setTimeout(() => {
+    root.classList.remove('is-closing');
+    root.hidden = true;
+    root.innerHTML = '';
+  }, 190);
 }
 
 // 1. Modale Calculateur de Disques par côté + 1RM Epley
-function openPlateCalculatorModal() {
-  let selectedRir = 2;
+function openPlateCalculatorModal(prefill = null) {
+  const initW = prefill && Number(prefill.weight) > 0 ? Number(prefill.weight) : 100;
+  const initRmW = prefill && Number(prefill.weight) > 0 ? Number(prefill.weight) : 80;
+  const initReps = prefill && Number(prefill.reps) > 0 ? Number(prefill.reps) : 8;
+  let selectedRir = prefill && Number.isFinite(Number(prefill.rir)) ? Math.min(4, Math.max(0, Math.round(Number(prefill.rir)))) : 2;
 
   openModal('Disques · 1RM & Calculateur RIR', `
     <div class="card-elevated">
@@ -2798,7 +3223,7 @@ function openPlateCalculatorModal() {
       <div class="form-grid-2" style="margin-bottom:9px;">
         <div>
           <label class="field-label" for="plate-target-w">Charge totale (kg)</label>
-          <input type="number" id="plate-target-w" value="100" min="0" step="2.5" inputmode="decimal">
+          <input type="number" id="plate-target-w" value="${initW}" min="0" step="2.5" inputmode="decimal">
         </div>
         <div>
           <label class="field-label" for="plate-bar-w">Type de barre</label>
@@ -2820,21 +3245,21 @@ function openPlateCalculatorModal() {
       <div class="form-grid-2" style="margin-bottom:9px;">
         <div>
           <label class="field-label" for="rm-w">Charge soulevée (kg)</label>
-          <input type="number" id="rm-w" value="80" min="1" step="2.5" inputmode="decimal">
+          <input type="number" id="rm-w" value="${initRmW}" min="1" step="2.5" inputmode="decimal">
         </div>
         <div>
           <label class="field-label" for="rm-r">Reps réalisées</label>
-          <input type="number" id="rm-r" value="8" min="1" max="20" step="1" inputmode="numeric">
+          <input type="number" id="rm-r" value="${initReps}" min="1" max="20" step="1" inputmode="numeric">
         </div>
       </div>
 
       <label class="field-label">RIR ressenti (répétitions en réserve)</label>
       <div class="rir-picker" id="rm-rir-picker">
-        <button type="button" class="rir-pick-btn" data-rir-val="0"><span>RIR 0</span><small>Échec</small></button>
-        <button type="button" class="rir-pick-btn" data-rir-val="1"><span>RIR 1</span><small>RPE 9</small></button>
-        <button type="button" class="rir-pick-btn active" data-rir-val="2"><span>RIR 2</span><small>RPE 8</small></button>
-        <button type="button" class="rir-pick-btn" data-rir-val="3"><span>RIR 3</span><small>RPE 7</small></button>
-        <button type="button" class="rir-pick-btn" data-rir-val="4"><span>RIR 4</span><small>Déch.</small></button>
+        <button type="button" class="rir-pick-btn ${selectedRir === 0 ? 'active' : ''}" data-rir-val="0"><span>RIR 0</span><small>Échec</small></button>
+        <button type="button" class="rir-pick-btn ${selectedRir === 1 ? 'active' : ''}" data-rir-val="1"><span>RIR 1</span><small>RPE 9</small></button>
+        <button type="button" class="rir-pick-btn ${selectedRir === 2 ? 'active' : ''}" data-rir-val="2"><span>RIR 2</span><small>RPE 8</small></button>
+        <button type="button" class="rir-pick-btn ${selectedRir === 3 ? 'active' : ''}" data-rir-val="3"><span>RIR 3</span><small>RPE 7</small></button>
+        <button type="button" class="rir-pick-btn ${selectedRir === 4 ? 'active' : ''}" data-rir-val="4"><span>RIR 4</span><small>Déch.</small></button>
       </div>
       <div id="rm-out"></div>
     </div>
@@ -3149,8 +3574,29 @@ function bootstrap() {
 
   // Top utility bar
 
-  document.getElementById('btn-plates-tool')?.addEventListener('click', openPlateCalculatorModal);
+  document.getElementById('btn-plates-tool')?.addEventListener('click', () => openPlateCalculatorModal());
   document.getElementById('btn-resume-live')?.addEventListener('click', () => switchTab('seance'));
+  document.getElementById('btn-expand-rest')?.addEventListener('click', () => setRestMinimized(false));
+  document.getElementById('btn-mini-skip-rest')?.addEventListener('click', () => {
+    const cb = restState?.onDone;
+    stopRestTimer(true);
+    if (cb) cb();
+  });
+
+  // Verrouillage anti-zoom iOS Safari (pinch-to-zoom & double-tap zoom) sans bloquer les taps rapides sur +/-
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+  document.addEventListener('dblclick', (e) => {
+    if (!e.target.closest('input, textarea')) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1 && !e.target.closest('#body3d-viewport')) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // Réacquisition automatique du Screen Wake Lock au retour sur la PWA
+  document.addEventListener('visibilitychange', () => syncScreenWakeLock());
 
   // 1. Rendu synchrone immédiat
   updateShellChrome();

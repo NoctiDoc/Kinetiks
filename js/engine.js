@@ -116,6 +116,7 @@ export function createDefaultState() {
     customVariants: {},      // { [exerciseId]: { A?: {...}, B?: {...}, C?: {...} } }
     referenceWeights: {},    // { [exerciseId]: { A?: number, B?: number, C?: number } } — jamais écrasé en décharge
     learnedRatios: {},       // { [exerciseId]: { 'A->B': number, ... } }
+    machineNotes: {},        // { [exerciseId]: { A?: string, B?: string, C?: string } } — réglages machines
     workouts: [],            // Séances archivées réelles uniquement
     activeWorkout: null,     // Séance Live en cours (persistée en direct)
     nutritionDays: {},       // { 'YYYY-MM-DD': { items: [], waterMl: 0, modeOverride: null | 'ON' | 'OFF' } }
@@ -136,6 +137,7 @@ function mergeStateDefaults(raw) {
     customVariants: raw.customVariants || {},
     referenceWeights: raw.referenceWeights || {},
     learnedRatios: raw.learnedRatios || {},
+    machineNotes: raw.machineNotes && typeof raw.machineNotes === 'object' ? raw.machineNotes : {},
     workouts: Array.isArray(raw.workouts) ? raw.workouts : [],
     activeWorkout: raw.activeWorkout || null,
     nutritionDays: raw.nutritionDays && typeof raw.nutritionDays === 'object' ? raw.nutritionDays : {},
@@ -1169,5 +1171,188 @@ export function computeBodyHeatmapMetrics(state, mode = 'recovery', nowTs = Date
     legendRight: 'PR MAX',
     legendGradient: 'linear-gradient(90deg, #2B3A4E 0%, #38BDF8 55%, #F59E0B 100%)',
     muscles
+  };
+}
+// ----------------------------------------------------------------------------
+// V7 · Notes persistantes de réglages machine par variante (A / B / C)
+// ----------------------------------------------------------------------------
+export function getMachineNote(state, exerciseId, variantKey) {
+  return String(state?.machineNotes?.[exerciseId]?.[variantKey] || '').trim();
+}
+
+export function setMachineNote(state, exerciseId, variantKey, text) {
+  if (!state.machineNotes || typeof state.machineNotes !== 'object') {
+    state.machineNotes = {};
+  }
+  if (!state.machineNotes[exerciseId]) {
+    state.machineNotes[exerciseId] = {};
+  }
+  const clean = String(text || '').trim().slice(0, 140);
+  if (clean) {
+    state.machineNotes[exerciseId][variantKey] = clean;
+  } else {
+    delete state.machineNotes[exerciseId][variantKey];
+  }
+}
+
+// ----------------------------------------------------------------------------
+// V7 · Gammes montantes d'échauffement calculées en direct (50 / 75 / 90 %)
+// Arrondies au palier matériel exact de la variante sélectionnée
+// ----------------------------------------------------------------------------
+export function computeWarmupRamp(targetWeight, step = 2.5) {
+  const w = Number(targetWeight) || 0;
+  const s = Number(step) > 0 ? Number(step) : 2.5;
+
+  if (w <= 0) {
+    return [
+      { pct: 50, weight: 0, label: 'PDC', reps: 10, cue: 'mobilité' },
+      { pct: 75, weight: 0, label: 'PDC', reps: 6, cue: 'contrôle' },
+      { pct: 90, weight: 0, label: 'PDC', reps: 3, cue: 'activation' }
+    ];
+  }
+
+  let w50 = roundToStep(w * 0.5, s);
+  let w75 = roundToStep(w * 0.75, s);
+  let w90 = roundToStep(w * 0.9, s);
+
+  // Garantit une progression lisible même sur des charges haltères modérées
+  if (w50 <= 0) w50 = s;
+  if (w75 < w50) w75 = w50;
+  if (w90 < w75) w90 = w75;
+  if (w90 >= w && w > s) w90 = roundToStep(w - s, s);
+
+  const fmtW = (val) => `${formatNumberFr(val, val % 1 ? 1 : 0)} kg`;
+
+  return [
+    { pct: 50, weight: w50, label: fmtW(w50), reps: 8, cue: 'tempo lent' },
+    { pct: 75, weight: w75, label: fmtW(w75), reps: 4, cue: 'trajectoire' },
+    { pct: 90, weight: w90, label: fmtW(w90), reps: 2, cue: 'activation' }
+  ];
+}
+
+// ----------------------------------------------------------------------------
+// V7 · Bilan comparatif de séance (vs dernière occurrence S1–S4)
+// ----------------------------------------------------------------------------
+export function computeWorkoutComparison(priorWorkouts = [], currentWorkout) {
+  const curTonnage = computeWorkoutTonnage(currentWorkout);
+  const curDoneSets = (currentWorkout.exercises || []).reduce(
+    (acc, ex) => acc + (ex.sets || []).filter((s) => s.done).length,
+    0
+  );
+
+  const sameSessionPrior = (priorWorkouts || [])
+    .filter((w) => w.sessionId === currentWorkout.sessionId && w.id !== currentWorkout.id)
+    .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+
+  const prev = sameSessionPrior[0] || null;
+  const prevTonnage = prev ? (Number(prev.tonnageKg) || computeWorkoutTonnage(prev)) : null;
+  const prevDoneSets = prev
+    ? (Number(prev.doneSets) || (prev.exercises || []).reduce((a, e) => a + (e.sets || []).filter((s) => s.done).length, 0))
+    : null;
+
+  const tonnageDeltaKg = prevTonnage !== null ? Math.round(curTonnage - prevTonnage) : null;
+  const tonnageDeltaPct = prevTonnage && prevTonnage > 0
+    ? Math.round(((curTonnage - prevTonnage) / prevTonnage) * 1000) / 10
+    : null;
+  const setsDelta = prevDoneSets !== null ? curDoneSets - prevDoneSets : null;
+
+  const evalExercise = (ex) => {
+    const doneSets = (ex.sets || []).filter((s) => s.done);
+    let tonnage = 0;
+    let best1RM = 0;
+    let bestSet = null;
+    for (const s of doneSets) {
+      const w = Number(s.weight) || 0;
+      const r = Number(s.reps) || 0;
+      if (!ex.isCardio) tonnage += w * r;
+      const rm = ex.isCardio ? r : calcEpley1RM(w, r);
+      if (rm >= best1RM) {
+        best1RM = rm;
+        bestSet = { weight: w, reps: r };
+      }
+    }
+    return { doneCount: doneSets.length, tonnage: Math.round(tonnage), best1RM, bestSet };
+  };
+
+  const exercises = (currentWorkout.exercises || []).map((ex) => {
+    const curStats = evalExercise(ex);
+    const prevEx = prev
+      ? (prev.exercises || []).find((pe) => pe.exerciseId === ex.exerciseId)
+      : null;
+    const prevStats = prevEx ? evalExercise(prevEx) : null;
+
+    const sameVariant = Boolean(prevEx && prevEx.variantKey === ex.variantKey);
+    const tierHit = !ex.isCardio && isProgressionTierValidated(ex.sets, ex.repMax);
+
+    let statusKey = 'first';
+    let statusLabel = 'Repère';
+    let badgeClass = 'badge';
+
+    if (curStats.doneCount === 0) {
+      statusKey = 'skipped';
+      statusLabel = 'Non fait';
+      badgeClass = 'badge';
+    } else if (currentWorkout.cycle === 'deload') {
+      statusKey = 'deload';
+      statusLabel = 'Décharge';
+      badgeClass = 'badge badge-blue';
+    } else if (tierHit) {
+      statusKey = 'tier';
+      statusLabel = 'Palier validé';
+      badgeClass = 'badge badge-green';
+    } else if (!prevStats || prevStats.doneCount === 0 || !sameVariant) {
+      statusKey = 'first';
+      statusLabel = prevStats && !sameVariant ? `Var. ${ex.variantKey}` : 'Repère';
+      badgeClass = 'badge badge-blue';
+    } else if (curStats.best1RM > prevStats.best1RM + 0.1 || curStats.tonnage > prevStats.tonnage) {
+      statusKey = 'up';
+      statusLabel = 'Progression';
+      badgeClass = 'badge badge-green';
+    } else if (Math.abs(curStats.best1RM - prevStats.best1RM) <= 0.1 && curStats.tonnage === prevStats.tonnage) {
+      statusKey = 'hold';
+      statusLabel = 'Maintien';
+      badgeClass = 'badge badge-amber';
+    } else {
+      statusKey = 'down';
+      statusLabel = 'Sous cible';
+      badgeClass = 'badge badge-red';
+    }
+
+    const rmDelta = (prevStats && sameVariant && prevStats.best1RM > 0 && !ex.isCardio)
+      ? Math.round((curStats.best1RM - prevStats.best1RM) * 10) / 10
+      : null;
+    const tonDelta = (prevStats && sameVariant && !ex.isCardio)
+      ? curStats.tonnage - prevStats.tonnage
+      : null;
+
+    return {
+      exerciseId: ex.exerciseId,
+      name: ex.name,
+      variantKey: ex.variantKey,
+      variantName: ex.variantName,
+      isCardio: Boolean(ex.isCardio),
+      curStats,
+      prevStats,
+      sameVariant,
+      rmDelta,
+      tonDelta,
+      statusKey,
+      statusLabel,
+      badgeClass
+    };
+  });
+
+  return {
+    hasPrev: Boolean(prev),
+    prevDate: prev?.date || null,
+    prevCycle: prev?.cycle || null,
+    curTonnage,
+    prevTonnage,
+    tonnageDeltaKg,
+    tonnageDeltaPct,
+    curDoneSets,
+    prevDoneSets,
+    setsDelta,
+    exercises
   };
 }

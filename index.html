@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#07090D">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -81,6 +82,16 @@
           </button>
         </div>
       </header>
+
+      <!-- Floating Minimized Rest Timer Pill -->
+      <div class="rest-mini-banner" id="rest-mini-banner" hidden>
+        <button type="button" class="rest-mini-btn" id="btn-expand-rest">
+          <span class="rest-mini-dot"></span>
+          <span class="rest-mini-label" id="rest-mini-text">Repos · 01:30</span>
+          <span class="rest-mini-cta">Ouvrir</span>
+        </button>
+        <button type="button" class="rest-mini-skip" id="btn-mini-skip-rest" aria-label="Passer le repos">Passer</button>
+      </div>
 
       <!-- Floating Live Resume Banner -->
       <div class="live-resume-banner" id="live-resume-banner" hidden>
